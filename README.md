@@ -13,7 +13,7 @@ data are migrated by this module.
 
 Names contain nonempty ASCII letters, digits, `_`, `-` and `.`, excluding `.` and
 `..`. Missing reads succeed with `missing:true`; invalid names, unavailable hosts,
-invalid UTF-8 and IO failures report failure. Writes preserve embedded NULs in the
+disposed providers, invalid UTF-8 and IO failures report failure. Writes preserve embedded NULs in the
 document text, create private directories/files, sync a temporary file and replace
 its destination atomically. Removal succeeds for an already missing document and
 syncs the parent directory after deleting an existing native file. These operations

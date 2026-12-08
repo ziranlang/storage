@@ -1,0 +1,119 @@
+{
+  "format": 1,
+  "module": "storage",
+  "audit_kind": "source-review",
+  "reviewer": "Codex-assisted internal review",
+  "reviewed_at": "2026-12-08",
+  "source_commit": "f867391e57fa8af70ea3bf678c081b92a4f281bb",
+  "source_files": {
+    "accounts.ts": "384cd608b18bdd04f47e6e58ad7ebaa1b28712f0f7ad1399083661efa1dd0d2e",
+    "documents.ts": "2e0ba7b6361a90becaf241e9bfb5bbd85861262cf4333efaa2c20a923c43c368",
+    "posix.c": "ae1fd340fe5280e6d0e4fdd07d478cc20c6a1bff9be695d2de550f5b7636fd99",
+    "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
+    "web.ts": "350c3ce0feff72dd79b98d66683d75fd66f7313467b1542d8a7d338c688b8ac6",
+    "zx-package.json": "b9093801bdcf12813b10652409c77b5068fb6f730650363bbd0f2ce21577969b"
+  },
+  "status": "reviewed-with-findings",
+  "findings": [
+    {
+      "id": "STOR-1",
+      "severity": "low",
+      "status": "fixed",
+      "title": "Browser provider honored operations after dispose because it lacked the disposed guard its sibling providers have",
+      "files": [
+        "web.ts"
+      ],
+      "evidence": "tools/web/build.ts calls dispose() for every service on pagehide while the runtime can still deliver pending guest ticks, so a write after dispose returned ok:true and persisted through localStorage instead of reporting failure. The sibling web providers (mldsa44, ed25519, argon2id) fail closed with a disposed flag. Fixed by adding let disposed=false (web.ts:11), an early {ok:false} return at web.ts:14 and disposed=true in dispose() at web.ts:41; the audit probe verified the guard (22/22 checks, desktop_run cafeefee6f14e63f4622c835f5f90a77e01c). The README failure list now documents disposed providers.",
+      "recommendation": "Applied here. The native provider is freed by the runtime and needs no guard."
+    },
+    {
+      "id": "STOR-2",
+      "severity": "low",
+      "status": "accepted",
+      "title": "No document size bound on reads or writes",
+      "files": [
+        "posix.c",
+        "documents.ts"
+      ],
+      "evidence": "read_document grows its buffer without a cap (posix.c fread doubling loop, only a SIZE_MAX/2 overflow guard) and write_document accepts arbitrarily large text with no limit on the request JSON before zx_json_parse, so a guest can exhaust memory or disk within its own private data directory. Exposure is self-inflicted only: files live under the app's private $XDG_DATA_HOME/ziran/<namespace>/ with 0700 directories and 0600 temporary files (verified in the end-to-end probe), and browser localStorage enforces its own quota as ok:false.",
+      "recommendation": "Owner decision: a documented size cap changes API behavior for legitimately large documents, so it was not changed unilaterally; keep in mind when sizing device storage."
+    },
+    {
+      "id": "STOR-3",
+      "severity": "low",
+      "status": "accepted",
+      "title": "Durability guarantees diverge between native and browser providers",
+      "files": [
+        "posix.c",
+        "web.ts"
+      ],
+      "evidence": "Native writes are durable by construction: mkstemp 0600 in the destination directory, fsync of the file, close, atomic rename onto the destination, then fsync of the parent directory (posix.c:126-161); removal fsyncs the parent directory too (posix.c:186-194). Browser localStorage is a synchronous in-origin write with no crash-durability guarantee, no fsync equivalent, and possible silent eviction by the browser (quota failures do surface as ok:false). The README documents the key scheme but not the guarantee gap.",
+      "recommendation": "Documented provider difference; treat browser persistence as best-effort and native persistence as durable."
+    },
+    {
+      "id": "STOR-4",
+      "severity": "low",
+      "status": "accepted",
+      "title": "A failed durability sync can report ok:false after the filesystem change already took effect",
+      "files": [
+        "posix.c"
+      ],
+      "evidence": "If the parent-directory fsync fails after a successful rename or unlink, write_document and remove_document return 0 (posix.c:157-161, 189-194) although the new document content or the removal has already been applied. The conservative report is correct about the guarantee the guest can rely on (durability was not established), but guests must treat ok:false as 'not guaranteed', not as 'did not happen'. The post-rename unlink of the now-nonexistent temporary path is a harmless no-op (posix.c:166-169).",
+      "recommendation": "Documented semantics; no change. Callers needing certainty should read back critical documents."
+    },
+    {
+      "id": "STOR-5",
+      "severity": "low",
+      "status": "accepted",
+      "title": "Namespace and account isolation is a guest-level convention, not host-enforced",
+      "files": [
+        "posix.c",
+        "accounts.ts",
+        "web.ts"
+      ],
+      "evidence": "All namespaces share one uid and one data directory on native (posix.c path building), with no per-origin confinement equivalent to browser localStorage. accountDocuments prefixes names with sha256(JSON.stringify([owner, node])) (accounts.ts:59) so a different server pair cannot open the previous server's documents by name, but the host does not enforce account boundaries; the prefix is an ordinary name component any guest code could construct. Name validation (charset, no '.', '..', no separators) blocks path traversal on native and key collisions on browser (colon excluded from names).",
+      "recommendation": "Documented trust boundary: the module provides durable documents, not confinement. Guests needing stronger isolation need owner-level separation."
+    },
+    {
+      "id": "STOR-6",
+      "severity": "low",
+      "status": "open",
+      "title": "No standing test suite in this module; boundary evidence is from ad hoc review probes",
+      "files": [
+        "service.json"
+      ],
+      "evidence": "The module has no tests/ directory. Coverage came from a temporary audit probe: the browser provider directly (22/22 checks shared with the http review, including the new dispose guard; desktop_run cafeefee6f14e63f4622c835f5f90a77e01c) and the native posix provider end to end through the guest API in a temporary XDG_DATA_HOME (9/9 checks: write/read with embedded NUL, missing read, overwrite, remove, remove-missing, invalid name rejection, plus verified 0700 directory permissions; desktop_run 294abaf4b3dde00b081ece58a984fa627642). posix.c also compiles clean with -Wall -Wextra (desktop_run e097220287d68878e33d36c84dfec9fbec0b). Probes were deleted after review; nothing re-runs this coverage automatically.",
+      "recommendation": "Add a standing suite when mesh persistence depends on this module; owner or parent decision on scope."
+    }
+  ],
+  "limitations": [
+    "Review covers this module's maintained source only; tests are supplementary evidence, not audited security source.",
+    "Browser localStorage and POSIX filesystem internals were not line-audited; behavior is verified at this module's boundary.",
+    "The host runtime's zx_to_utf8/zx_utf8_bytes conversion helpers were inspected for the reviewed call paths (allocation exits on failure; UTF-8/UTF-16 round-trip check in read_document), but the full runtime was not audited.",
+    "No side-channel, timing, fuzzing or penetration testing was performed; no exploit or reproduction work, per audit scope.",
+    "Internal authored review only; no claim of an external independent audit.",
+    "The mesh envelope, account selection and transport layers are outside this module and were not reviewed."
+  ],
+  "quantum": {
+    "classification": "not a cryptographic module; no post-quantum exposure at the module boundary",
+    "algorithms": [],
+    "notes": "The module stores UTF-8 documents in plaintext: native files under the app's private data directory and browser localStorage entries. No encryption at rest, no key derivation and no signatures are provided here. The only hash use is the guest-level sha256 import in accounts.ts for deterministic account-prefix naming, which is an isolation naming convention, not a security boundary, and inherits the classical security of SHA-256 rather than adding or removing post-quantum properties."
+  },
+  "references": [
+    {
+      "title": "XDG Base Directory Specification (XDG_DATA_HOME default path used by posix.c; provider documentation)",
+      "url": "https://specifications.freedesktop.org/basedir-spec/latest/",
+      "accessed_at": "2026-12-08"
+    },
+    {
+      "title": "MDN Window.localStorage (origin-scoped persistence and eviction semantics; provider documentation)",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/localStorage",
+      "accessed_at": "2026-12-08"
+    },
+    {
+      "title": "rename(2) and fsync(2) man pages (atomic replacement and directory-sync durability model; provider documentation)",
+      "url": "https://man7.org/linux/man-pages/man2/rename.2.html",
+      "accessed_at": "2026-12-08"
+    }
+  ]
+}

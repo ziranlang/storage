@@ -8,8 +8,12 @@ function name(value: unknown): value is string {
 }
 
 export function prepare() {
+  let disposed = false;
   return {
     call: (input: string): string => {
+      if (disposed) {
+        return JSON.stringify({ ok: false });
+      }
       try {
         const request = JSON.parse(input);
         if (!request || !name(request.namespace) || !name(request.name)) {
@@ -33,6 +37,8 @@ export function prepare() {
       }
       return JSON.stringify({ ok: false });
     },
-    dispose: () => {}
+    dispose: () => {
+      disposed = true;
+    }
   };
 }
