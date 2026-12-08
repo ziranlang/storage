@@ -1,0 +1,180 @@
+{
+  "assets": {
+    "files": {
+      "audit/README.md": "1adf8298889636d7210e645a71b6b7951004f0496950995df48baf66a49a6fca",
+      "audit/report.json": "e67733031fd00d3e113c59c85ebb80b66dfe59d916325237e617b6a47a1bb742"
+    }
+  },
+  "bundle": {
+    "file": "bundle.tar",
+    "sha256": "6311d6a270cac9bac34a60ec08672ed984a45a98a3331579d9da6c7a12b544a0"
+  },
+  "commit": "5e946ae0adeb861bb6bcda147ada54d0c7477760",
+  "dependencies": {
+    "ziran/crypto-module": {
+      "commit": "04ea5bed4122a9f02d11e567be45cb44e53fc8ad",
+      "source": "sibling:crypto"
+    },
+    "ziran/host": {
+      "commit": "7d9cd1f37d4a03917ab46020bd0653f01ced53ca",
+      "source": "sibling:host"
+    },
+    "ziran/json": {
+      "commit": "994e8342f483ac3f313eaa4a70afc0a5cf4a9c17",
+      "source": "sibling:json"
+    }
+  },
+  "dirty": false,
+  "entries": {
+    "accounts": {
+      "api": {
+        "entry": -1,
+        "functions": 23,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "validBytes",
+                "type": "(arg0: Array<number>) => boolean"
+              }
+            ],
+            "id": "../bytes/array.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "concat",
+                "type": "(arg0: Array<string>) => string"
+              }
+            ],
+            "id": "../text/concat.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "decodeHex",
+                "type": "(arg0: string) => Array<number> | void"
+              },
+              {
+                "name": "isHex",
+                "type": "(arg0: string, arg1: number) => boolean"
+              },
+              {
+                "name": "encodeHex",
+                "type": "(arg0: Array<number>) => string"
+              }
+            ],
+            "id": "../bytes/hex.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "decodeUtf8",
+                "type": "(arg0: Array<number>) => string | void"
+              },
+              {
+                "name": "encodeUtf8",
+                "type": "(arg0: string) => Array<number>"
+              },
+              {
+                "name": "byteLength",
+                "type": "(arg0: string) => number"
+              }
+            ],
+            "id": "../text/utf8.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "sha256",
+                "type": "(arg0: string) => string"
+              },
+              {
+                "name": "digestSha256",
+                "type": "(arg0: Array<number>) => Array<number> | void"
+              }
+            ],
+            "id": "../crypto/sha256.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "accountDocuments",
+                "type": "(arg0: { \"write\": (arg0: string, arg1: string) => boolean; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; }, arg1: { \"node\": string; \"owner\": string; }) => { \"write\": (arg0: string, arg1: string) => boolean; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; }"
+              }
+            ],
+            "id": "accounts.ts"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "accounts.zx",
+      "interface": "accounts.zx.d.ts",
+      "interface_sha256": "3cfb54a8ba831cb55f0a5e112e05da2d353cd0cdf15f3bea17fa5ffd4e14a7ca",
+      "kind": "library",
+      "sha256": "2e022b3a65872cfc62e848cd854009bdeaccd309d09427f73e96f088a0452593",
+      "source": "accounts.ts"
+    },
+    "documents": {
+      "api": {
+        "entry": -1,
+        "functions": 10,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "mergeObject",
+                "type": "(arg0: { [key: string]: unknown; }, arg1: { [key: string]: unknown; }) => { [key: string]: unknown; }"
+              },
+              {
+                "name": "copyObject",
+                "type": "(arg0: { [key: string]: unknown; }) => { [key: string]: unknown; }"
+              },
+              {
+                "name": "isObject",
+                "type": "(arg0: unknown) => boolean"
+              }
+            ],
+            "id": "../json/json.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "documents",
+                "type": "(arg0: string) => { \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; \"write\": (arg0: string, arg1: string) => boolean; \"remove\": (arg0: string) => boolean; }"
+              }
+            ],
+            "id": "documents.ts"
+          }
+        ],
+        "services": [
+          "storage"
+        ],
+        "view": -1
+      },
+      "file": "documents.zx",
+      "interface": "documents.zx.d.ts",
+      "interface_sha256": "3d87e9c5491a41e8b45f98990742a25d213872dc3b0b123ee7652b01e08e94e8",
+      "kind": "library",
+      "sha256": "f89705fe6fed104a6039eb495ca04f8355fda995debc2c257abf7a9c61630505",
+      "source": "documents.ts"
+    }
+  },
+  "format": 1,
+  "hosts": {
+    "files": {
+      "posix.c": "ae1fd340fe5280e6d0e4fdd07d478cc20c6a1bff9be695d2de550f5b7636fd99",
+      "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
+      "web.ts": "350c3ce0feff72dd79b98d66683d75fd66f7313467b1542d8a7d338c688b8ac6"
+    },
+    "service": "service.json"
+  },
+  "name": "ziran/storage",
+  "toolchain": {
+    "commit": "729d38c37d32d2508a46aa01551d04629ce0c31f",
+    "compiler_sha256": "9e5a987985393a644c3b7581817c11b4aa3708e283c6c0fe6d95170ae169230a",
+    "repository": "ziran/tao",
+    "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
+  }
+}
