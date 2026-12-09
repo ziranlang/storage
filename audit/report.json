@@ -7,7 +7,7 @@
   "source_commit": "47961923eddd440966914d20afdee6ea75dd0d99",
   "source_files": {
     "accounts.ts": "734de7f44e285dbf359857ee0e986f0cb1cd662eb0ba9a48a387e99ea990bbe3",
-    "documents.ts": "125c32b5535f59480738fb8ca13865adc0ba1b15d3013f079d8af721c95e3077",
+    "documents.ts": "a70d56384d1cdc0db7f15c8fcbbd28b86feabc7049742811e2cf1f688981429a",
     "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
     "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
     "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c",
@@ -118,6 +118,17 @@
       ],
       "evidence": "The synchronous mirror loads when the provider opens and is updated on its own completions and conflicts. A conditional transaction compares with the actual IndexedDB record even when its local mirror is stale. Migration keeps legacy values intact and marks keys covered transactionally, so old writers remain separate after cutover.",
       "recommendation": "Reopen for a fresh view or handle a conditional conflict and retry using the refreshed row."
+    },
+    {
+      "id": "STOR-10",
+      "severity": "medium",
+      "status": "fixed",
+      "title": "A rejected opening-time write handle could resubmit a failed change",
+      "files": [
+        "documents.ts"
+      ],
+      "evidence": "Focused source review traced retrying(): before acceptance, permanent rejection returned failed without retaining that state. A later poll could call the provider again and apply the old request. The rejected guard now retains failure before any subsequent provider call. Accepted flights still use their existing cached terminal states. Supplementary controlled-host reproductions failed for all four mutation APIs before the change and passed afterward; 32 compiled ZX assertions also passed.",
+      "recommendation": "Treat a failed handle as terminal. An explicit retry must create a new request."
     }
   ],
   "limitations": [
@@ -158,6 +169,17 @@
       "title": "Linux flock(2) advisory lock semantics",
       "url": "https://man7.org/linux/man-pages/man2/flock.2.html",
       "accessed_at": "2026-12-08"
+    }
+  ],
+  "follow_up_reviews": [
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "0e6931828ffd2f53d3e36a7f5b95057c5d286db9",
+      "files": [
+        "documents.ts"
+      ],
+      "scope": "Opening-time retry rejection and terminal handle states. Other source fingerprints match the preceding review and remain unchanged. Supplementary runtime checks are evidence, not a replacement for source review."
     }
   ]
 }

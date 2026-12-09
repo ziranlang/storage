@@ -32,6 +32,8 @@ write or remove can immediately appear in that browser instance's read view.
 If the transaction fails and no later write is pending, reads show the last
 committed value. While the store opens, `write` and `remove` return a handle
 that repeats the request when the provider is ready.
+Once `failed()` is true, that handle never submits the request again. A caller
+that wants to retry starts a new write or remove request.
 Shared read-modify-write documents use the conditional operations instead.
 `writeIf(name, text, expected)` and `removeIf(name, expected)` take one
 expectation, `{missing:true}` or `{text}`, and evaluate it against the durable

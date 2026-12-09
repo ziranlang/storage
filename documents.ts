@@ -98,10 +98,15 @@ function ticket(id: string): DocumentWrite {
 }
 
 // Repeats one change request while the provider is still opening its store,
-// then follows the accepted flight until it settles.
+// then follows the accepted flight until it settles. Rejection is terminal:
+// polling that handle must never resubmit a failed change to a recovered host.
 function retrying(request: Record<string, unknown>): DocumentWrite {
   let accepted: DocumentWrite | undefined;
+  let rejected = false;
   function poll(): "pending" | "done" | "failed" | "conflict" {
+    if (rejected) {
+      return "failed";
+    }
     if (accepted === undefined) {
       const reply = invoke(request);
       if (reply !== undefined && reply.ok === true) {
@@ -113,6 +118,7 @@ function retrying(request: Record<string, unknown>): DocumentWrite {
           accepted = settled(true);
         }
       } else if (reply === undefined || reply.pending !== true) {
+        rejected = true;
         return "failed";
       }
     }
