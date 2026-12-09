@@ -12,7 +12,7 @@
     "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
     "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
     "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c",
-    "zx-package.json": "7e91606f13db54632b2979f0885018f0535b6c8cdec678f3af546336921a1ab4"
+    "zx-package.json": "8aab9a642d74b9894950268ad8d083f83cc9f837344f9fd6c12edcb2c965f538"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -249,6 +249,15 @@
         "zx-package.json"
       ],
       "scope": "Compared the crypto pin and the dependency source diff. Storage derives the account document prefix through sha256 in accounts.ts, which continues to use the same implementation at the new crypto revision. The HMAC revisions are outside the Storage call path. Every Storage provider source matches its reviewed fingerprint."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "6b2d15ce78bbda960f3faeab7b9bfe827e3c83ab",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Traced the changed pins (ziran/crypto-module, ziran/host) through the current package cohort. The Android host now resolves app Java classes through the application class loader on native-created threads. Peer manifest and review updates preserve the already reviewed provider source hashes."
     }
   ]
 }

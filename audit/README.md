@@ -52,3 +52,8 @@ The dependency follow-up reviewed `42b2e1d` against the previous manifest.
 The crypto revision includes additional HMAC variants and an HMAC refactor.
 Storage derives its account document prefix with the same SHA-256
 implementation. The Storage provider sources matched their review hashes.
+
+The Android host dependency follow-up reviewed `6b2d15c`.
+The shared host resolves app Java classes through the application class
+loader on native-created threads. The provider source files matched
+their review hashes and the manifest pins match the current cohort.
