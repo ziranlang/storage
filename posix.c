@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -99,34 +100,52 @@ static ZxValue read_document(ZxRuntime *r, const char *ns, const char *name) {
   return result;
 }
 
-static int write_document(ZxRuntime *r, const char *ns, const char *name,
-                          const char *text, size_t length) {
-  (void)r;
-  char *file = path(ns, name);
-  if (!file) {
-    return 0;
+// Lock the namespace directory itself so existing document names remain valid.
+// All mutating calls share this lock across processes.
+static int locked_directory(char *file, int create) {
+  char *slash = strrchr(file, '/');
+  if (create) {
+    for (char *p = file + 1; p <= slash; p++) {
+      if (*p == '/') {
+        *p = 0;
+        int result = mkdir(file, 0700);
+        *p = '/';
+        if (result && errno != EEXIST) {
+          return -1;
+        }
+      }
+    }
   }
-  int ok = 0, fd = -1;
+  *slash = 0;
+  int directory = open(file, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  *slash = '/';
+  if (directory < 0) {
+    return -1;
+  }
+  int result;
+  do {
+    result = flock(directory, LOCK_EX);
+  } while (result && errno == EINTR);
+  if (result) {
+    int error = errno;
+    close(directory);
+    errno = error;
+    return -1;
+  }
+  return directory;
+}
+
+static int write_document(const char *file, int directory, const char *text,
+                          size_t length) {
   char *temporary = malloc(strlen(file) + 12);
   if (!temporary) {
-    goto done;
-  }
-  *temporary = 0;
-  for (char *p = file + 1; *p; p++) {
-    if (*p != '/') {
-      continue;
-    }
-    *p = 0;
-    int bad = mkdir(file, 0700) && errno != EEXIST;
-    *p = '/';
-    if (bad) {
-      goto done;
-    }
+    return 0;
   }
   sprintf(temporary, "%s.XXXXXX", file);
-  fd = mkstemp(temporary);
+  int ok = 0, fd = mkstemp(temporary);
   if (fd < 0) {
-    goto done;
+    free(temporary);
+    return 0;
   }
   size_t used = 0;
   while (used < length) {
@@ -150,48 +169,49 @@ static int write_document(ZxRuntime *r, const char *ns, const char *name,
   if (rename(temporary, file)) {
     goto done;
   }
-  char *slash = strrchr(file, '/');
-  *slash = 0;
-  int directory = open(file, O_RDONLY | O_DIRECTORY);
-  *slash = '/';
-  if (directory < 0) {
-    goto done;
-  }
   ok = fsync(directory) == 0;
-  close(directory);
 done:
   if (fd >= 0) {
     close(fd);
   }
-  if (temporary) {
-    if (*temporary) {
-      unlink(temporary);
-    }
-    free(temporary);
-  }
-  free(file);
+  unlink(temporary);
+  free(temporary);
   return ok;
 }
 
-static int remove_document(const char *ns, const char *name) {
-  char *file = path(ns, name);
-  if (!file) {
-    return 0;
-  }
+static int remove_document(const char *file, int directory) {
   if (unlink(file)) {
-    int missing = errno == ENOENT;
-    free(file);
-    return missing;
+    return errno == ENOENT;
   }
-  *strrchr(file, '/') = 0;
-  int directory = open(file, O_RDONLY | O_DIRECTORY);
-  free(file);
-  if (directory < 0) {
-    return 0;
+  return fsync(directory) == 0;
+}
+
+// Compare-and-write precondition: 1 matches, 0 mismatch, -1 IO failure.
+static int document_matches(const char *file, int missing, const char *text,
+                            size_t length) {
+  FILE *stream = fopen(file, "rb");
+  if (!stream) {
+    return errno == ENOENT ? missing : -1;
   }
-  int ok = fsync(directory) == 0;
-  close(directory);
-  return ok;
+  int matches = 0;
+  size_t used = 0;
+  char buffer[4096];
+  while (!missing) {
+    size_t count = fread(buffer, 1, sizeof buffer, stream);
+    if (ferror(stream)) {
+      matches = -1;
+      break;
+    }
+    if (count > length - used || (count && memcmp(buffer, text + used, count))) {
+      break;
+    }
+    used += count;
+    if (feof(stream)) {
+      matches = used == length;
+      break;
+    }
+  }
+  return fclose(stream) ? -1 : matches;
 }
 
 static ZxValue member(ZxRuntime *r, ZxValue value, const char *name) {
@@ -215,6 +235,51 @@ static ZxValue status(ZxRuntime *r, int ok) {
   return zx_json_stringify(r, zx_object(r, &key, &value, 1));
 }
 
+static ZxValue mutate(ZxRuntime *r, ZxValue request, ZxValue op, char *file) {
+  int cas = equal(op, "casWrite") || equal(op, "casRemove");
+  int remove = equal(op, "remove") || equal(op, "casRemove");
+  ZxValue text = member(r, request, "text");
+  if (!remove && ((!cas && !equal(op, "write")) || text.type != ZX_STRING)) {
+    return status(r, 0);
+  }
+  ZxValue expected = member(r, request, "expected");
+  ZxValue missing = member(r, expected, "missing"), want = member(r, expected, "text");
+  int absent = missing.type == ZX_BOOLEAN && zx_truth(missing);
+  int expectation =
+      absent ? want.type == ZX_VOID : missing.type == ZX_VOID && want.type == ZX_STRING;
+  if (cas && !expectation) {
+    return status(r, 0);
+  }
+  int directory = locked_directory(file, !remove || cas);
+  if (directory < 0) {
+    return status(r, remove && !cas && errno == ENOENT);
+  }
+  int matches = 1, applied = 0;
+  if (cas) {
+    size_t length = 0;
+    char *bytes = absent ? NULL : zx_to_utf8_bytes(r, want, &length);
+    matches = document_matches(file, absent, bytes, length);
+    free(bytes);
+  }
+  if (matches == 1) {
+    if (remove) {
+      applied = remove_document(file, directory);
+    } else {
+      size_t length = 0;
+      char *bytes = zx_to_utf8_bytes(r, text, &length);
+      applied = write_document(file, directory, bytes, length);
+      free(bytes);
+    }
+  }
+  close(directory);
+  if (matches == 0) {
+    ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "conflict")};
+    ZxValue values[] = {zx_boolean(1), zx_boolean(1)};
+    return zx_json_stringify(r, zx_object(r, keys, values, 2));
+  }
+  return status(r, applied);
+}
+
 static ZxValue call(ZxRuntime *r, void *state, ZxValue input) {
   (void)state;
   if (input.type != ZX_STRING) {
@@ -225,6 +290,11 @@ static ZxValue call(ZxRuntime *r, void *state, ZxValue input) {
     return status(r, 0);
   }
   ZxValue request = member(r, parsed, "value"), op = member(r, request, "op");
+  if (equal(op, "ready")) {
+    ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "ready")};
+    ZxValue values[] = {zx_boolean(1), zx_boolean(1)};
+    return zx_json_stringify(r, zx_object(r, keys, values, 2));
+  }
   ZxValue ns_value = member(r, request, "namespace"),
           name_value = member(r, request, "name");
   if (ns_value.type != ZX_STRING || name_value.type != ZX_STRING) {
@@ -235,15 +305,11 @@ static ZxValue call(ZxRuntime *r, void *state, ZxValue input) {
   if (strlen(ns) == ns_value.heap->length && strlen(name) == name_value.heap->length) {
     if (equal(op, "read")) {
       result = zx_json_stringify(r, read_document(r, ns, name));
-    } else if (equal(op, "remove")) {
-      result = status(r, remove_document(ns, name));
-    } else if (equal(op, "write")) {
-      ZxValue value = member(r, request, "text");
-      if (value.type == ZX_STRING) {
-        size_t length;
-        char *text = zx_to_utf8_bytes(r, value, &length);
-        result = status(r, write_document(r, ns, name, text, length));
-        free(text);
+    } else {
+      char *file = path(ns, name);
+      if (file) {
+        result = mutate(r, request, op, file);
+        free(file);
       }
     }
   }
