@@ -1,22 +1,22 @@
 {
   "assets": {
     "files": {
-      "audit/README.md": "58b95666d8a41c89916ca6c1dc61a96cdde594f32ffe479ee3ade834f4cae4f8",
-      "audit/report.json": "5d58337d7fe40950da65e8798955fb31a629e53c6eaf8b55eec4608bd4242223"
+      "audit/README.md": "9069d1e6e4584b9973c417380511a5fb273a648faa189170483e2fe605a87001",
+      "audit/report.json": "9320251321319849963b44649edf9e662f906d13141f199747a0e4474f5059a6"
     }
   },
   "bundle": {
     "file": "bundle.tar",
-    "sha256": "96070eae484c9bfc4924e133252db70b9bf21dc0d69acefd00b477fd3e9018b0"
+    "sha256": "005be2813c04ad0be3dadba0b8692b5e7be59b73833088ec6d544594662b22ca"
   },
-  "commit": "4e69cebe7d08a94599b67ce57d3267b76caab897",
+  "commit": "d0cea864105a69aa0b229040b3575c50d5806247",
   "dependencies": {
     "ziran/crypto-module": {
       "commit": "a18b6322cee53c8088c54e7dc4433a24ce62f806",
       "source": "sibling:crypto"
     },
     "ziran/host": {
-      "commit": "32bea79daf8cd07fc531f5d6a7986238c261c45b",
+      "commit": "824715902e286f220c243b5d70a6bc5e2616ec50",
       "source": "sibling:host"
     },
     "ziran/json": {
@@ -100,7 +100,7 @@
             "exports": [
               {
                 "name": "accountDocuments",
-                "type": "(arg0: { \"failed\": () => boolean; \"ready\": () => boolean; \"removeIf\": (arg0: string, arg1: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"writeIf\": (arg0: string, arg1: string, arg2: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"remove\": (arg0: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"write\": (arg0: string, arg1: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; }, arg1: { \"node\": string; \"owner\": string; }) => { \"failed\": () => boolean; \"ready\": () => boolean; \"removeIf\": (arg0: string, arg1: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"writeIf\": (arg0: string, arg1: string, arg2: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"remove\": (arg0: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"write\": (arg0: string, arg1: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; }"
+                "type": "(arg0: { \"ready\": () => boolean; \"failed\": () => boolean; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; \"removeIf\": (arg0: string, arg1: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"writeIf\": (arg0: string, arg1: string, arg2: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"remove\": (arg0: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"write\": (arg0: string, arg1: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; }, arg1: { \"node\": string; \"owner\": string; }) => { \"ready\": () => boolean; \"failed\": () => boolean; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; \"removeIf\": (arg0: string, arg1: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"writeIf\": (arg0: string, arg1: string, arg2: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"remove\": (arg0: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"write\": (arg0: string, arg1: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; }"
               }
             ],
             "id": "accounts.ts"
@@ -111,15 +111,15 @@
       },
       "file": "accounts.zx",
       "interface": "accounts.zx.d.ts",
-      "interface_sha256": "780d1d32933d2979059e85de91bc54ab74eb2f29d0aa6ef74d4f9a7e673b312f",
+      "interface_sha256": "f16e755bff7cb8be7856fa1b400d76220aa563c25df4ca0b2f5be8ef9fa6f890",
       "kind": "library",
-      "sha256": "7456a3039aa10c5c7822e22cb4f06033938f5abef4aab524483b338b39c9704d",
+      "sha256": "07cdf481eeabffdd90f3cd3b20b11643e38d3c8b2fa269e6893dfc2eaf1b7365",
       "source": "accounts.ts"
     },
-    "documents": {
+    "client": {
       "api": {
         "entry": -1,
-        "functions": 35,
+        "functions": 36,
         "modules": [
           {
             "exports": [
@@ -141,8 +141,59 @@
           {
             "exports": [
               {
+                "name": "documentClient",
+                "type": "(arg0: string, arg1: (arg0: string) => string | void) => { \"write\": (arg0: string, arg1: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"remove\": (arg0: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"writeIf\": (arg0: string, arg1: string, arg2: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"removeIf\": (arg0: string, arg1: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; \"failed\": () => boolean; \"ready\": () => boolean; }"
+              }
+            ],
+            "id": "client.ts"
+          }
+        ],
+        "services": [],
+        "view": -1
+      },
+      "file": "client.zx",
+      "interface": "client.zx.d.ts",
+      "interface_sha256": "d89e574ef0764942092f7dc346062ebddb7b8fe338bbbe92b3c1d2a2ddf30c02",
+      "kind": "library",
+      "sha256": "e9aa11de0cf9842aeaf9a2551f179180c35e78497e38dee24b0d22a7ac25ecb5",
+      "source": "client.ts"
+    },
+    "documents": {
+      "api": {
+        "entry": -1,
+        "functions": 38,
+        "modules": [
+          {
+            "exports": [
+              {
+                "name": "mergeObject",
+                "type": "(arg0: { [key: string]: unknown; }, arg1: { [key: string]: unknown; }) => { [key: string]: unknown; }"
+              },
+              {
+                "name": "copyObject",
+                "type": "(arg0: { [key: string]: unknown; }) => { [key: string]: unknown; }"
+              },
+              {
+                "name": "isObject",
+                "type": "(arg0: unknown) => boolean"
+              }
+            ],
+            "id": "../json/json.ts"
+          },
+          {
+            "exports": [
+              {
+                "name": "documentClient",
+                "type": "(arg0: string, arg1: (arg0: string) => string | void) => { \"write\": (arg0: string, arg1: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"remove\": (arg0: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"writeIf\": (arg0: string, arg1: string, arg2: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"removeIf\": (arg0: string, arg1: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; \"failed\": () => boolean; \"ready\": () => boolean; }"
+              }
+            ],
+            "id": "client.ts"
+          },
+          {
+            "exports": [
+              {
                 "name": "documents",
-                "type": "(arg0: string) => { \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; \"write\": (arg0: string, arg1: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"remove\": (arg0: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"writeIf\": (arg0: string, arg1: string, arg2: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"removeIf\": (arg0: string, arg1: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"ready\": () => boolean; \"failed\": () => boolean; }"
+                "type": "(arg0: string) => { \"write\": (arg0: string, arg1: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"remove\": (arg0: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"writeIf\": (arg0: string, arg1: string, arg2: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"removeIf\": (arg0: string, arg1: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; \"failed\": () => boolean; \"ready\": () => boolean; }"
               }
             ],
             "id": "documents.ts"
@@ -155,9 +206,9 @@
       },
       "file": "documents.zx",
       "interface": "documents.zx.d.ts",
-      "interface_sha256": "74f74a1fb767eaf73d36e26eb15602cc412c9a7a7836dada0138f5cf55c85e4b",
+      "interface_sha256": "24eaa7b247172aa91dce2029ea1a325b04aa691d93f7898dbf202ca6f4ec5e1e",
       "kind": "library",
-      "sha256": "0995adffbbccb9e00bcb8a34c122a2c17d26949b6d726ab50de0b46d4aa1bb88",
+      "sha256": "0078ca6bf89dd4b92334a5b0b291bcdb1526833c31385db00bb6fe80533712a9",
       "source": "documents.ts"
     }
   },
@@ -172,8 +223,8 @@
   },
   "name": "ziran/storage",
   "toolchain": {
-    "commit": "3ac407e93f94812f92f1b0d64d25a85c39f60cab",
-    "compiler_sha256": "cbc8c36c351836a377665be1a828b3db17ea26e1a81d21de2304573c17288f33",
+    "commit": "f8fec3a473e1a28fd75a97db0fb7801416b8885e",
+    "compiler_sha256": "52ae45408b2c76d76cae796829e852a606cd6381c60ad86050166521f27675f0",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
