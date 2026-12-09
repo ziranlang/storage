@@ -11,7 +11,7 @@
     "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
     "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
     "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c",
-    "zx-package.json": "8351ffd93d2b23129f138709913b95c1bf4b42293cf85eebbde284226a35da5d"
+    "zx-package.json": "5ed455c0602120a73d7a5811da6c376146d05c9fe5bc98e466b9d03c9b8ff3cd"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -180,6 +180,15 @@
         "documents.ts"
       ],
       "scope": "Opening-time retry rejection and terminal handle states. Other source fingerprints match the preceding review and remain unchanged. Supplementary runtime checks are evidence, not a replacement for source review."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "ab833055551ad120eacb092eedd01f670e031951",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the fixed dependency revisions with the local Tao package cohort for ziran/crypto-module, ziran/host."
     }
   ]
 }
