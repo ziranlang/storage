@@ -9,10 +9,10 @@
     "file": "bundle.tar",
     "sha256": "32ea7b9df860f709237381a141eefcfd58c56da95611b4bdc52561bceea2da43"
   },
-  "commit": "2e7829e68775a3b95d0f30ee153b650b80065f7e",
+  "commit": "42b2e1d9d2398c37f16b06d339c74df05e010ad1",
   "dependencies": {
     "ziran/crypto-module": {
-      "commit": "88b6badb8406bd8eda4f4147a5bd690510b6fff3",
+      "commit": "a16597789e903564ae22479467396a5ad3539d77",
       "source": "sibling:crypto"
     },
     "ziran/host": {
@@ -223,8 +223,8 @@
   },
   "name": "ziran/storage",
   "toolchain": {
-    "commit": "228c0359e4b04470554fd22543ed10c06c416f51",
-    "compiler_sha256": "92c603e3f1365203606878d9afd2947346f487a46ee66cd834b4427530241799",
+    "commit": "1a059284ec251edfa8d3bcfc162030fd0c67c3d0",
+    "compiler_sha256": "4f0f125970f2e1a364e2ab611c3a9ca18dc7bed4359a3b8c8d39aa0eb25c7edb",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
