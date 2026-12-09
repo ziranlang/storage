@@ -7,6 +7,10 @@
       "source": "accounts.ts",
       "kind": "library"
     },
+    "client": {
+      "source": "client.ts",
+      "kind": "library"
+    },
     "documents": {
       "source": "documents.ts",
       "kind": "library"

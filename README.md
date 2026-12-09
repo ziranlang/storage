@@ -57,3 +57,7 @@ supports removal. Hosts may supply their own implementations.
 `accountDocuments(storage, {owner,node})` captures an exact identity/server
 pair and prefixes names with its SHA-256 digest. It never selects an account
 or copies guest data.
+
+`documentClient` implements the same document protocol over a caller-supplied
+string transport. An embedding host can bind that transport to one private
+directory without giving the guest a general filesystem binding.
