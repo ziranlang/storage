@@ -61,3 +61,9 @@ their review hashes and the manifest pins match the current cohort.
 The package dependency follow-up reviewed `dcbfadd`. The
 manifest aligns the exact dependency commits with the shared C bytes
 revision. The previously reviewed provider source hashes matched.
+
+The SDK follow-up reviewed `1537614`. The package manifest pins match the
+SDK cohort. The existing provider source hashes match the preceding review.
+
+The declaration refresh advances the peer manifest pins for ziran/crypto-
+module@58955b1a25ea, ziran/host@3e9b517b8be8.

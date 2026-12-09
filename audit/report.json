@@ -12,7 +12,7 @@
     "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
     "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
     "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c",
-    "zx-package.json": "9eb1faa231bc13ee81ead60ba7b8255977cf3bfa8d5cab8d0a37af7c79f98fbd"
+    "zx-package.json": "fbf01462112785e895ec0844a502bcfa6dd373b7e568f0c241819bb4c86e9b2c"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -267,6 +267,24 @@
         "zx-package.json"
       ],
       "scope": "Reviewed exact package dependencies ziran/crypto-module against the Ziran cohort. The shared bytes C implementation retains lowercase hex output and unpadded base64url with canonical trailing-bit checks. All previously reviewed provider source hashes matched."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "1537614a76c70aba217f6aefb7063bf116a1776a",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the package dependency targets ziran/crypto-module@1e33a85, ziran/json@3e41139, ziran/host@e3b4f6b with Tao SDK 39b6b8b. Reviewed the Host additions that resolve explicit native service names through the embedding. The existing provider source hashes match the preceding review."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "1537614a76c70aba217f6aefb7063bf116a1776a",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Checked the peer versions ziran/crypto-module@58955b1a25ea, ziran/host@3e9b517b8be8 against the corrected SDK declarations at adf393fc3769. Existing provider source hashes remain covered by their preceding reviews."
     }
   ]
 }
