@@ -17,7 +17,7 @@
     }
   },
   "dependencies": {
-    "ziran/crypto-module": "75135f36a13b140530a7644fb2d71b656fde1ed2",
+    "ziran/crypto-module": "47df00bad4af6109392a98fc847b4bbb6f45e7c6",
     "ziran/json": "latest",
     "ziran/host": "3ec6dca8b4a4fed269371f6ba97bb47116762a0d"
   },
