@@ -1,18 +1,18 @@
 {
   "assets": {
     "files": {
-      "audit/README.md": "1adf8298889636d7210e645a71b6b7951004f0496950995df48baf66a49a6fca",
-      "audit/report.json": "e67733031fd00d3e113c59c85ebb80b66dfe59d916325237e617b6a47a1bb742"
+      "audit/README.md": "58b95666d8a41c89916ca6c1dc61a96cdde594f32ffe479ee3ade834f4cae4f8",
+      "audit/report.json": "b1a09e5ae1d911714d8fd9ec26011802e0b4169488b08b2991bfd4c79148b4ce"
     }
   },
   "bundle": {
     "file": "bundle.tar",
-    "sha256": "6311d6a270cac9bac34a60ec08672ed984a45a98a3331579d9da6c7a12b544a0"
+    "sha256": "091bc44f4f2f3fd0b67d7a99dad5fd6e0ece6f9916160f4c34c0c94c0c8d6042"
   },
-  "commit": "47961923eddd440966914d20afdee6ea75dd0d99",
+  "commit": "0e6931828ffd2f53d3e36a7f5b95057c5d286db9",
   "dependencies": {
     "ziran/crypto-module": {
-      "commit": "04ea5bed4122a9f02d11e567be45cb44e53fc8ad",
+      "commit": "a18b6322cee53c8088c54e7dc4433a24ce62f806",
       "source": "sibling:crypto"
     },
     "ziran/host": {
@@ -29,7 +29,7 @@
     "accounts": {
       "api": {
         "entry": -1,
-        "functions": 23,
+        "functions": 28,
         "modules": [
           {
             "exports": [
@@ -100,7 +100,7 @@
             "exports": [
               {
                 "name": "accountDocuments",
-                "type": "(arg0: { \"write\": (arg0: string, arg1: string) => boolean; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; }, arg1: { \"node\": string; \"owner\": string; }) => { \"write\": (arg0: string, arg1: string) => boolean; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; }"
+                "type": "(arg0: { \"failed\": () => boolean; \"ready\": () => boolean; \"removeIf\": (arg0: string, arg1: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"writeIf\": (arg0: string, arg1: string, arg2: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"remove\": (arg0: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"write\": (arg0: string, arg1: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; }, arg1: { \"node\": string; \"owner\": string; }) => { \"failed\": () => boolean; \"ready\": () => boolean; \"removeIf\": (arg0: string, arg1: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"writeIf\": (arg0: string, arg1: string, arg2: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"remove\": (arg0: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"write\": (arg0: string, arg1: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; }"
               }
             ],
             "id": "accounts.ts"
@@ -111,15 +111,15 @@
       },
       "file": "accounts.zx",
       "interface": "accounts.zx.d.ts",
-      "interface_sha256": "3cfb54a8ba831cb55f0a5e112e05da2d353cd0cdf15f3bea17fa5ffd4e14a7ca",
+      "interface_sha256": "780d1d32933d2979059e85de91bc54ab74eb2f29d0aa6ef74d4f9a7e673b312f",
       "kind": "library",
-      "sha256": "2e022b3a65872cfc62e848cd854009bdeaccd309d09427f73e96f088a0452593",
+      "sha256": "7456a3039aa10c5c7822e22cb4f06033938f5abef4aab524483b338b39c9704d",
       "source": "accounts.ts"
     },
     "documents": {
       "api": {
         "entry": -1,
-        "functions": 10,
+        "functions": 35,
         "modules": [
           {
             "exports": [
@@ -142,7 +142,7 @@
             "exports": [
               {
                 "name": "documents",
-                "type": "(arg0: string) => { \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; \"write\": (arg0: string, arg1: string) => boolean; \"remove\": (arg0: string) => boolean; }"
+                "type": "(arg0: string) => { \"read\": (arg0: string) => { \"text\": string; \"missing\": boolean; \"ok\": boolean; }; \"write\": (arg0: string, arg1: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"remove\": (arg0: string) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"writeIf\": (arg0: string, arg1: string, arg2: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"removeIf\": (arg0: string, arg1: { \"text\"?: string; \"missing\"?: boolean; }) => { \"conflict\": () => boolean; \"failed\": () => boolean; \"done\": () => boolean; } | void; \"ready\": () => boolean; \"failed\": () => boolean; }"
               }
             ],
             "id": "documents.ts"
@@ -155,25 +155,25 @@
       },
       "file": "documents.zx",
       "interface": "documents.zx.d.ts",
-      "interface_sha256": "3d87e9c5491a41e8b45f98990742a25d213872dc3b0b123ee7652b01e08e94e8",
+      "interface_sha256": "74f74a1fb767eaf73d36e26eb15602cc412c9a7a7836dada0138f5cf55c85e4b",
       "kind": "library",
-      "sha256": "f89705fe6fed104a6039eb495ca04f8355fda995debc2c257abf7a9c61630505",
+      "sha256": "c1ecb7f244defabb37f1ca3e31440335a17a7402c6e07c93ba266036088dd5db",
       "source": "documents.ts"
     }
   },
   "format": 1,
   "hosts": {
     "files": {
-      "posix.c": "ae1fd340fe5280e6d0e4fdd07d478cc20c6a1bff9be695d2de550f5b7636fd99",
+      "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
       "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
-      "web.ts": "350c3ce0feff72dd79b98d66683d75fd66f7313467b1542d8a7d338c688b8ac6"
+      "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c"
     },
     "service": "service.json"
   },
   "name": "ziran/storage",
   "toolchain": {
-    "commit": "84dfa07edd0fd07c461069fb7913b4c819b56ba3",
-    "compiler_sha256": "740ad8879d791c1fe3b5118e6ac6a54a1328abc4ebd38cbdac9b3e63f0bd1cb4",
+    "commit": "e2ac4934645fd3dd80db5238dec520d89181b27e",
+    "compiler_sha256": "cc43fbca10867df1a7fa9d298ee6bf07bfd5c7f4f2bd2864c9cab2620d6a3042",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
