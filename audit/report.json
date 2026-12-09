@@ -12,7 +12,7 @@
     "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
     "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
     "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c",
-    "zx-package.json": "dd9c15e245070e6dd3bc4f552fbf86241035e69d256f8032ee1928ae47dbdf90"
+    "zx-package.json": "4a7a0451a2df97e556a63f47c54073bec0743ab1054c05fbd1bb41ce25f40cd2"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -227,6 +227,15 @@
       "reviewed_at": "2026-12-09",
       "reviewer": "Codex-assisted internal review",
       "source_commit": "a076c320ea64d829d0193eb5b1958c4bfa46e706",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the changed manifest pins against the exact registered Tao cohort commits for ziran/crypto-module. Other source fingerprints match the preceding review."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "80cddabac2746637f72f17cc3dc0ef58f642c3fe",
       "files": [
         "zx-package.json"
       ],
