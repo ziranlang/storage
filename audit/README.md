@@ -47,3 +47,8 @@ commit and a fresh provider reading the durable winner
 boundary on the local filesystems and browser under test. Browser and
 filesystem internals, interpreter internals, side channels and power-loss
 recovery were outside the review.
+
+The dependency follow-up reviewed `42b2e1d` against the previous manifest.
+The crypto revision includes additional HMAC variants and an HMAC refactor.
+Storage derives its account document prefix with the same SHA-256
+implementation. The Storage provider sources matched their review hashes.

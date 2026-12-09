@@ -12,7 +12,7 @@
     "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
     "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
     "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c",
-    "zx-package.json": "4a7a0451a2df97e556a63f47c54073bec0743ab1054c05fbd1bb41ce25f40cd2"
+    "zx-package.json": "7e91606f13db54632b2979f0885018f0535b6c8cdec678f3af546336921a1ab4"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -240,6 +240,15 @@
         "zx-package.json"
       ],
       "scope": "Compared the changed manifest pins against the exact registered Tao cohort commits for ziran/crypto-module. Other source fingerprints match the preceding review."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "42b2e1d9d2398c37f16b06d339c74df05e010ad1",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the crypto pin and the dependency source diff. Storage derives the account document prefix through sha256 in accounts.ts, which continues to use the same implementation at the new crypto revision. The HMAC revisions are outside the Storage call path. Every Storage provider source matches its reviewed fingerprint."
     }
   ]
 }
