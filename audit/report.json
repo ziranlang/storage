@@ -7,11 +7,12 @@
   "source_commit": "47961923eddd440966914d20afdee6ea75dd0d99",
   "source_files": {
     "accounts.ts": "734de7f44e285dbf359857ee0e986f0cb1cd662eb0ba9a48a387e99ea990bbe3",
-    "documents.ts": "a70d56384d1cdc0db7f15c8fcbbd28b86feabc7049742811e2cf1f688981429a",
+    "client.ts": "c3fa52119a1c4f97ee8575e529e8020134032f0348d2774b8dd63b06af7a229b",
+    "documents.ts": "c659d95e8ab5607dc0c9777c87d3abb1bdd6dc2a9e40f560099de27ad21a9964",
     "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
     "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
     "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c",
-    "zx-package.json": "5ed455c0602120a73d7a5811da6c376146d05c9fe5bc98e466b9d03c9b8ff3cd"
+    "zx-package.json": "7663fc486d4f71a29c25e8a6adf0be7dd29131b0b14c9099962e5d0105ef71d7"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -33,7 +34,7 @@
       "title": "No document size bound on reads or writes",
       "files": [
         "posix.c",
-        "documents.ts"
+        "client.ts"
       ],
       "evidence": "The native read buffer grows with document size. The browser provider loads all origin documents into a synchronous mirror and holds pending transaction values. Filesystem and browser quota constrain persistent storage independently of the guest heap.",
       "recommendation": "Owner decision: a documented size cap changes API behavior for legitimately large documents, so it was not changed unilaterally; keep in mind when sizing device storage."
@@ -91,7 +92,7 @@
       "status": "fixed",
       "title": "Native conditional updates could race a writer and return an incorrect result",
       "files": [
-        "documents.ts",
+        "client.ts",
         "posix.c"
       ],
       "evidence": "All current native mutations lock the namespace directory while comparing and applying the change. A true mismatch returns conflict; I/O errors return failure. Name validation now precedes conditional paths, including embedded-NUL rejection. The native probe verified nine rounds of eight competing writes with one durable winner per round.",
@@ -125,10 +126,22 @@
       "status": "fixed",
       "title": "A rejected opening-time write handle could resubmit a failed change",
       "files": [
-        "documents.ts"
+        "client.ts"
       ],
       "evidence": "Focused source review traced retrying(): before acceptance, permanent rejection returned failed without retaining that state. A later poll could call the provider again and apply the old request. The rejected guard now retains failure before any subsequent provider call. Accepted flights still use their existing cached terminal states. Supplementary controlled-host reproductions failed for all four mutation APIs before the change and passed afterward; 32 compiled ZX assertions also passed.",
       "recommendation": "Treat a failed handle as terminal. An explicit retry must create a new request."
+    },
+    {
+      "id": "STOR-11",
+      "severity": "low",
+      "status": "open",
+      "title": "Injected transports hold the authority to confirm durability and enforce scope",
+      "files": [
+        "client.ts",
+        "documents.ts"
+      ],
+      "evidence": "Each client closes over a namespace and a transport. Opening retries and accepted write tickets stay attached to that transport. The client validates the response shape and uses the transport reply for terminal results. It sends the namespace and document name to the transport, where the receiving provider must enforce access restrictions and report durable outcomes.",
+      "recommendation": "Use a provider that grants the requested scope and confirms durability, and review each injected transport at its provider boundary."
     }
   ],
   "limitations": [
@@ -189,6 +202,17 @@
         "zx-package.json"
       ],
       "scope": "Compared the fixed dependency revisions with the local Tao package cohort for ziran/crypto-module, ziran/host."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "ca9bb2c0f3aefbc0f427d33683a5602c4356c6d9",
+      "files": [
+        "client.ts",
+        "documents.ts",
+        "zx-package.json"
+      ],
+      "scope": "Traced the extracted document client, the default host binding and the additional package entry. Verified retained conditional request shape, cached terminal state and binding of accepted tickets to their original transport. Unchanged maintained sources match their earlier fingerprints. Native private document provider integration receipt 6141cfa03734571b85efb05fd78c0a0ac7ef is supplementary evidence."
     }
   ]
 }

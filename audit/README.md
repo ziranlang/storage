@@ -30,6 +30,14 @@ access the underlying documents. Account prefixes are namespacing. The
 provider stores plaintext; application-layer encryption is outside this
 review. [WHATWG Storage Standard](https://storage.spec.whatwg.org/)
 
+The `client` package entry uses an explicit document transport. Each client
+binds its requests and pending write tickets to that transport. The receiving
+provider enforces the namespace and document scope and determines when a
+change is durable. The default `documents()` entry uses the same `storage`
+host binding. The source follow-up examined the request and ticket paths,
+and a native private document fixture exercised conditional updates and
+scope isolation (`6141cfa03734571b85efb05fd78c0a0ac7ef`).
+
 Native local checks exercised nine rounds of eight competing writers and
 confirmed exactly one durable winner per round and embedded-NUL rejection
 (`78351bb82cd93a06b36b8d85161b512e3016`, native portion). The private Chromium
