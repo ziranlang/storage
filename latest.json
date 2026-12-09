@@ -2,14 +2,14 @@
   "assets": {
     "files": {
       "audit/README.md": "58b95666d8a41c89916ca6c1dc61a96cdde594f32ffe479ee3ade834f4cae4f8",
-      "audit/report.json": "b1a09e5ae1d911714d8fd9ec26011802e0b4169488b08b2991bfd4c79148b4ce"
+      "audit/report.json": "5d58337d7fe40950da65e8798955fb31a629e53c6eaf8b55eec4608bd4242223"
     }
   },
   "bundle": {
     "file": "bundle.tar",
-    "sha256": "091bc44f4f2f3fd0b67d7a99dad5fd6e0ece6f9916160f4c34c0c94c0c8d6042"
+    "sha256": "96070eae484c9bfc4924e133252db70b9bf21dc0d69acefd00b477fd3e9018b0"
   },
-  "commit": "0e6931828ffd2f53d3e36a7f5b95057c5d286db9",
+  "commit": "4e69cebe7d08a94599b67ce57d3267b76caab897",
   "dependencies": {
     "ziran/crypto-module": {
       "commit": "a18b6322cee53c8088c54e7dc4433a24ce62f806",
@@ -157,7 +157,7 @@
       "interface": "documents.zx.d.ts",
       "interface_sha256": "74f74a1fb767eaf73d36e26eb15602cc412c9a7a7836dada0138f5cf55c85e4b",
       "kind": "library",
-      "sha256": "c1ecb7f244defabb37f1ca3e31440335a17a7402c6e07c93ba266036088dd5db",
+      "sha256": "0995adffbbccb9e00bcb8a34c122a2c17d26949b6d726ab50de0b46d4aa1bb88",
       "source": "documents.ts"
     }
   },
@@ -172,8 +172,8 @@
   },
   "name": "ziran/storage",
   "toolchain": {
-    "commit": "e2ac4934645fd3dd80db5238dec520d89181b27e",
-    "compiler_sha256": "cc43fbca10867df1a7fa9d298ee6bf07bfd5c7f4f2bd2864c9cab2620d6a3042",
+    "commit": "3ac407e93f94812f92f1b0d64d25a85c39f60cab",
+    "compiler_sha256": "cbc8c36c351836a377665be1a828b3db17ea26e1a81d21de2304573c17288f33",
     "repository": "ziran/tao",
     "ziran_sha256": "840363c61122ea2f83415205eb6d8d645bb4adc4c9b4e738528b6a0136156308"
   }
