@@ -12,7 +12,7 @@
     "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
     "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
     "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c",
-    "zx-package.json": "7663fc486d4f71a29c25e8a6adf0be7dd29131b0b14c9099962e5d0105ef71d7"
+    "zx-package.json": "24b682a670334d4315d0e55660d346ec2edde4c23f04bef3f067a9ba3a9c28ee"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -213,6 +213,15 @@
         "zx-package.json"
       ],
       "scope": "Traced the extracted document client, the default host binding and the additional package entry. Verified retained conditional request shape, cached terminal state and binding of accepted tickets to their original transport. Unchanged maintained sources match their earlier fingerprints. Native private document provider integration receipt 6141cfa03734571b85efb05fd78c0a0ac7ef is supplementary evidence."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "d0cea864105a69aa0b229040b3575c50d5806247",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the changed manifest pins against the exact registered Tao cohort commits for ziran/host. Other source fingerprints match the preceding review."
     }
   ]
 }
