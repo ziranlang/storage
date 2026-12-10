@@ -1,5 +1,4 @@
-import { service } from "ziran";
-import { documentClient } from "./client";
+import { native, service } from "ziran";
 import type { RemovableDocuments } from "./client";
 
 export type {
@@ -10,7 +9,11 @@ export type {
 } from "./client";
 
 const storage = service("storage");
+const localDocuments = native("storage.localDocuments") as (
+  namespace: string,
+  transport: (request: string) => string | undefined
+) => RemovableDocuments;
 
 export function documents(namespace: string): RemovableDocuments {
-  return documentClient(namespace, storage);
+  return localDocuments(namespace, storage);
 }

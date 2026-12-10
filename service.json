@@ -1,6 +1,23 @@
 {
   "prepare": "zx_storage_prepare",
-  "native": {"sources": ["posix.c"]},
-  "android": {"sources": ["posix.c"]},
-  "web": "web.ts"
+  "native": {
+    "sources": [
+      "posix.c"
+    ],
+    "packages": [
+      "libcrypto >= 3.0.0"
+    ]
+  },
+  "android": {
+    "sources": [
+      "posix.c"
+    ],
+    "packages": [
+      "libcrypto >= 3.0.0"
+    ]
+  },
+  "web": "web.ts",
+  "webNatives": [
+    "storage"
+  ]
 }

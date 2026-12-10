@@ -23,7 +23,9 @@
     "native": "native.json",
     "service": "service.json",
     "include": [
-      "posix.c"
+      "posix.c",
+      "wire.h",
+      "digest.h"
     ]
   },
   "assets": [

@@ -1,4 +1,24 @@
 {
   "register": "zx_storage_register",
-  "sources": ["client.c"]
+  "native": {
+    "sources": [
+      "client.c"
+    ],
+    "packages": [
+      "libcrypto >= 3.0.0"
+    ]
+  },
+  "android": {
+    "sources": [
+      "client.c"
+    ],
+    "packages": [
+      "libcrypto >= 3.0.0"
+    ]
+  },
+  "web": {
+    "sources": [
+      "client.c"
+    ]
+  }
 }

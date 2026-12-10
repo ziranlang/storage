@@ -14,6 +14,7 @@ const DOCUMENTS = "documents";
 const META = "meta";
 const MIGRATION = "documents-v2";
 const SETTLED_KEEP = 4096;
+const WIRE_MAGIC = "ZXStorage2\n";
 const LEGACY_KEY = /^ziran:([^:]*):document:([^:]+)$/;
 
 interface StoredDocument {
@@ -42,6 +43,17 @@ interface Flight {
 }
 
 type StoreState = "opening" | "ready" | "failed";
+type Expected = { missing: true } | { text: string } | { sha256: string };
+type ServiceHost = { native(name: string): (text: string) => unknown };
+type Reply = {
+  ok: boolean;
+  ready?: boolean;
+  pending?: boolean;
+  missing?: boolean;
+  text?: string;
+  id?: string;
+  state?: Flight["state"];
+};
 
 function validName(value: unknown): value is string {
   return (
@@ -52,8 +64,12 @@ function validName(value: unknown): value is string {
   );
 }
 
-function reply(value: unknown): string {
-  return JSON.stringify(value);
+function reply(value: Reply, framed: boolean): string {
+  if (!framed) {
+    return JSON.stringify(value);
+  }
+  const { text, ...header } = value;
+  return WIRE_MAGIC + JSON.stringify(header) + "\n" + (text ?? "");
 }
 
 function parseRequest(input: string): Record<string, unknown> | undefined {
@@ -94,20 +110,27 @@ function legacyEntries(): LegacyEntry[] {
   return found;
 }
 
-// One compare-and-write expectation: either the document is expected missing
-// or it is expected to hold exactly this durable text.
-function parseExpected(value: unknown): { missing: boolean; text: string } | undefined {
+function parseExpected(value: unknown, framed: boolean): Expected | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return undefined;
   }
   const expectation = value as Record<string, unknown>;
-  if (expectation.missing === true && expectation.text === undefined) {
-    return { missing: true, text: "" };
+  if (framed && expectation.text !== undefined) {
+    return undefined;
   }
-  if (expectation.missing === undefined && typeof expectation.text === "string") {
-    return { missing: false, text: expectation.text };
+  const content = framed ? expectation.sha256 : expectation.text;
+  if (expectation.missing === true && content === undefined) {
+    return { missing: true };
   }
-  return undefined;
+  if (expectation.missing !== undefined || typeof content !== "string") {
+    return undefined;
+  }
+  if (framed) {
+    return content.length === 64 && !/[^0-9a-f]/.test(content)
+      ? { sha256: content }
+      : undefined;
+  }
+  return { text: content };
 }
 
 function legacyText(key: string): string | undefined {
@@ -119,13 +142,8 @@ function legacyText(key: string): string | undefined {
   }
 }
 
-export function prepare() {
-  if (typeof indexedDB === "undefined") {
-    return {
-      call: () => reply({ ok: false }),
-      dispose: () => {}
-    };
-  }
+export function prepare(host?: ServiceHost) {
+  let digest: ((text: string) => unknown) | undefined;
   let disposed = false;
   let state: StoreState = "opening";
   let database: IDBDatabase | undefined;
@@ -323,17 +341,17 @@ export function prepare() {
     name: string,
     text: string | null,
     cas: boolean,
-    expected?: { missing: boolean; text: string }
-  ): string {
+    expected?: Expected
+  ): Reply {
     if (disposed || state === "failed") {
-      return reply({ ok: false });
+      return { ok: false };
     }
     if (state !== "ready") {
-      return reply({ ok: false, pending: true });
+      return { ok: false, pending: true };
     }
     const db = database;
     if (!db) {
-      return reply({ ok: false });
+      return { ok: false };
     }
     const key = documentKey(namespace, name);
     const id = `W${++next}`;
@@ -358,9 +376,28 @@ export function prepare() {
         const check = store.get(key);
         check.onsuccess = () => {
           const current = check.result as StoredDocument | undefined;
-          const matches = expected.missing
-            ? current === undefined
-            : current !== undefined && current.text === expected.text;
+          let matches: boolean;
+          try {
+            if ("sha256" in expected && current !== undefined) {
+              digest ??= host?.native("storage.digest");
+              const actual = digest?.(current.text);
+              if (typeof actual !== "string") {
+                transaction.abort();
+                return;
+              }
+              matches = actual === expected.sha256;
+            } else if ("missing" in expected) {
+              matches = current === undefined;
+            } else {
+              matches =
+                "text" in expected &&
+                current !== undefined &&
+                current.text === expected.text;
+            }
+          } catch {
+            transaction.abort();
+            return;
+          }
           if (!matches) {
             verdict = "conflict";
             // The caller rereads after a conflict, so the mirror receives
@@ -386,93 +423,109 @@ export function prepare() {
       }
     } catch {
       settleFlight(id, "failed");
-      return reply({ ok: true, id });
+      return { ok: true, id };
     }
     transaction.oncomplete = () => settleFlight(id, "done");
     transaction.onabort = () =>
       settleFlight(id, verdict === "conflict" ? "conflict" : "failed");
     transaction.onerror = () => {};
-    return reply({ ok: true, id });
+    return { ok: true, id };
   }
 
-  function read(namespace: string, name: string): string {
+  function read(namespace: string, name: string): Reply {
     if (disposed || state === "failed") {
-      return reply({ ok: false });
+      return { ok: false };
     }
     if (state !== "ready") {
-      return reply({ ok: false, pending: true });
+      return { ok: false, pending: true };
     }
     const key = documentKey(namespace, name);
     if (overlay.has(key)) {
       const text = overlay.get(key);
       return text === null
-        ? reply({ ok: true, missing: true, text: "" })
-        : reply({ ok: true, missing: false, text });
+        ? { ok: true, missing: true, text: "" }
+        : { ok: true, missing: false, text };
     }
     const text = mirror.get(key);
     return text === undefined
-      ? reply({ ok: true, missing: true, text: "" })
-      : reply({ ok: true, missing: false, text });
+      ? { ok: true, missing: true, text: "" }
+      : { ok: true, missing: false, text };
   }
 
-  function status(id: string): string {
+  function status(id: string): Reply {
     if (disposed) {
-      return reply({ ok: false });
+      return { ok: false };
     }
     const flight = flights.get(id);
-    return flight === undefined
-      ? reply({ ok: false })
-      : reply({ ok: true, state: flight.state });
+    return flight === undefined ? { ok: false } : { ok: true, state: flight.state };
   }
 
+  function dispatch(input: string, framed: boolean): Reply {
+    if (disposed || typeof input !== "string") {
+      return { ok: false };
+    }
+    const end = framed ? input.indexOf("\n", WIRE_MAGIC.length) : -1;
+    if (framed && end < 0) {
+      return { ok: false };
+    }
+    const request = parseRequest(framed ? input.slice(WIRE_MAGIC.length, end) : input);
+    if (!request) {
+      return { ok: false };
+    }
+    const writes = request.op === "write" || request.op === "casWrite";
+    if (
+      framed &&
+      (request.text !== undefined || (!writes && end + 1 !== input.length))
+    ) {
+      return { ok: false };
+    }
+    if (request.op === "ready") {
+      return state === "failed"
+        ? { ok: false }
+        : { ok: true, ready: state === "ready" };
+    }
+    if (request.op === "status" && typeof request.id === "string") {
+      return status(request.id);
+    }
+    const namespace = request.namespace,
+      name = request.name;
+    if (!validName(namespace) || !validName(name)) {
+      return { ok: false };
+    }
+    if (request.op === "read") {
+      return read(namespace, name);
+    }
+    const text = framed && writes ? input.slice(end + 1) : request.text;
+    if (request.op === "write" && typeof text === "string") {
+      return accept(namespace, name, text, false);
+    }
+    if (request.op === "remove") {
+      return accept(namespace, name, null, false);
+    }
+    if (
+      request.op === "casRemove" ||
+      (request.op === "casWrite" && typeof text === "string")
+    ) {
+      const expected = parseExpected(request.expected, framed);
+      if (expected !== undefined) {
+        return accept(
+          namespace,
+          name,
+          request.op === "casRemove" ? null : (text as string),
+          true,
+          expected
+        );
+      }
+    }
+    return { ok: false };
+  }
+
+  // `open` also records an unavailable IndexedDB provider as failed.
   open();
   return {
     call: (input: string): string => {
-      if (disposed) {
-        return reply({ ok: false });
-      }
-      const request = parseRequest(input);
-      if (!request) {
-        return reply({ ok: false });
-      }
-      if (request.op === "ready") {
-        if (state === "failed") {
-          return reply({ ok: false });
-        }
-        return reply({ ok: true, ready: state === "ready" });
-      }
-      if (request.op === "status" && typeof request.id === "string") {
-        return status(request.id);
-      }
-      const namespace = request.namespace,
-        name = request.name;
-      if (!validName(namespace) || !validName(name)) {
-        return reply({ ok: false });
-      }
-      if (request.op === "read") {
-        return read(namespace, name);
-      }
-      if (request.op === "write" && typeof request.text === "string") {
-        return accept(namespace, name, request.text, false);
-      }
-      if (request.op === "remove") {
-        return accept(namespace, name, null, false);
-      }
-      if (request.op === "casWrite" && typeof request.text === "string") {
-        const expected = parseExpected(request.expected);
-        if (expected === undefined) {
-          return reply({ ok: false });
-        }
-        return accept(namespace, name, request.text, true, expected);
-      }
-      if (request.op === "casRemove") {
-        const expected = parseExpected(request.expected);
-        if (expected === undefined) {
-          return reply({ ok: false });
-        }
-        return accept(namespace, name, null, true, expected);
-      }
-      return reply({ ok: false });
+      const framed = typeof input === "string" && input.startsWith(WIRE_MAGIC);
+      return reply(dispatch(input, framed), framed);
     },
     dispose: () => {
       disposed = true;

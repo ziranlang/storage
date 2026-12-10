@@ -1,6 +1,7 @@
 /* Atomic UTF-8 documents shared by Linux and Android hosts. */
 #include "../host/services.h"
-#include "zx/json.h"
+#include "digest.h"
+#include "wire.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -186,38 +187,6 @@ static int remove_document(const char *file, int directory) {
   return fsync(directory) == 0;
 }
 
-// Compare-and-write precondition: 1 matches, 0 mismatch, -1 IO failure.
-static int document_matches(const char *file, int missing, const char *text,
-                            size_t length) {
-  FILE *stream = fopen(file, "rb");
-  if (!stream) {
-    return errno == ENOENT ? missing : -1;
-  }
-  int matches = 0;
-  size_t used = 0;
-  char buffer[4096];
-  while (!missing) {
-    size_t count = fread(buffer, 1, sizeof buffer, stream);
-    if (ferror(stream)) {
-      matches = -1;
-      break;
-    }
-    if (count > length - used || (count && memcmp(buffer, text + used, count))) {
-      break;
-    }
-    used += count;
-    if (feof(stream)) {
-      matches = used == length;
-      break;
-    }
-  }
-  return fclose(stream) ? -1 : matches;
-}
-
-static ZxValue member(ZxRuntime *r, ZxValue value, const char *name) {
-  return value.type == ZX_OBJECT ? zx_get(r, value, zx_utf8(r, name)) : zx_void();
-}
-
 static int equal(ZxValue value, const char *text) {
   if (value.type != ZX_STRING || value.heap->length != strlen(text)) {
     return 0;
@@ -230,24 +199,86 @@ static int equal(ZxValue value, const char *text) {
   return 1;
 }
 
-static ZxValue status(ZxRuntime *r, int ok) {
-  ZxValue key = zx_utf8(r, "ok"), value = zx_boolean(ok);
-  return zx_json_stringify(r, zx_object(r, &key, &value, 1));
+// Compare-and-write precondition: 1 matches, 0 mismatch, -1 IO failure.
+static int document_matches(const char *file, int missing, const char *text,
+                            size_t length, ZxValue expected_digest) {
+  FILE *stream = fopen(file, "rb");
+  if (!stream) {
+    return errno == ENOENT ? missing : -1;
+  }
+  int hash = expected_digest.type == ZX_STRING;
+  EVP_MD_CTX *digest = hash ? EVP_MD_CTX_new() : NULL;
+  if (hash && (!digest || !EVP_DigestInit_ex(digest, EVP_sha256(), NULL))) {
+    EVP_MD_CTX_free(digest);
+    fclose(stream);
+    return -1;
+  }
+  int matches = 0;
+  size_t used = 0;
+  char buffer[4096];
+  while (!missing) {
+    size_t count = fread(buffer, 1, sizeof buffer, stream);
+    if (ferror(stream)) {
+      matches = -1;
+      break;
+    }
+    if (hash) {
+      if (!EVP_DigestUpdate(digest, buffer, count)) {
+        matches = -1;
+        break;
+      }
+    } else if (count > length - used || (count && memcmp(buffer, text + used, count))) {
+      break;
+    }
+    if (feof(stream)) {
+      if (hash) {
+        unsigned char bytes[STORAGE_DIGEST_BYTES];
+        char hex[STORAGE_DIGEST_LENGTH + 1];
+        unsigned int size = 0;
+        if (!EVP_DigestFinal_ex(digest, bytes, &size) || size != sizeof bytes) {
+          matches = -1;
+        } else {
+          storage_digest_hex(bytes, hex);
+          matches = equal(expected_digest, hex);
+        }
+      } else {
+        matches = used + count == length;
+      }
+      break;
+    }
+    if (!hash) {
+      used += count;
+    }
+  }
+  EVP_MD_CTX_free(digest);
+  return fclose(stream) ? -1 : matches;
 }
 
-static ZxValue mutate(ZxRuntime *r, ZxValue request, ZxValue op, char *file) {
+static ZxValue member(ZxRuntime *r, ZxValue value, const char *name) {
+  return value.type == ZX_OBJECT ? zx_get(r, value, zx_utf8(r, name)) : zx_void();
+}
+
+static ZxValue status(ZxRuntime *r, int ok) {
+  ZxValue key = zx_utf8(r, "ok"), value = zx_boolean(ok);
+  return zx_object(r, &key, &value, 1);
+}
+
+static ZxValue mutate(ZxRuntime *r, ZxValue request, ZxValue op, char *file, int framed,
+                      ZxValue body) {
   int cas = equal(op, "casWrite") || equal(op, "casRemove");
   int remove = equal(op, "remove") || equal(op, "casRemove");
-  ZxValue text = member(r, request, "text");
+  ZxValue text = framed ? body : member(r, request, "text");
   if (!remove && ((!cas && !equal(op, "write")) || text.type != ZX_STRING)) {
     return status(r, 0);
   }
   ZxValue expected = member(r, request, "expected");
-  ZxValue missing = member(r, expected, "missing"), want = member(r, expected, "text");
+  ZxValue missing = member(r, expected, "missing");
+  ZxValue want = member(r, expected, framed ? "sha256" : "text");
   int absent = missing.type == ZX_BOOLEAN && zx_truth(missing);
-  int expectation =
-      absent ? want.type == ZX_VOID : missing.type == ZX_VOID && want.type == ZX_STRING;
-  if (cas && !expectation) {
+  int known = framed ? storage_valid_digest(want) : want.type == ZX_STRING;
+  int expectation = absent ? want.type == ZX_VOID : missing.type == ZX_VOID && known;
+  if (cas &&
+      (!expectation || (framed && member(r, expected, "text").type != ZX_VOID))) {
     return status(r, 0);
   }
   int directory = locked_directory(file, !remove || cas);
@@ -257,8 +288,8 @@ static ZxValue mutate(ZxRuntime *r, ZxValue request, ZxValue op, char *file) {
   int matches = 1, applied = 0;
   if (cas) {
     size_t length = 0;
-    char *bytes = absent ? NULL : zx_to_utf8_bytes(r, want, &length);
-    matches = document_matches(file, absent, bytes, length);
+    char *bytes = absent || framed ? NULL : zx_to_utf8_bytes(r, want, &length);
+    matches = document_matches(file, absent, bytes, length, framed ? want : zx_void());
     free(bytes);
   }
   if (matches == 1) {
@@ -275,25 +306,22 @@ static ZxValue mutate(ZxRuntime *r, ZxValue request, ZxValue op, char *file) {
   if (matches == 0) {
     ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "conflict")};
     ZxValue values[] = {zx_boolean(1), zx_boolean(1)};
-    return zx_json_stringify(r, zx_object(r, keys, values, 2));
+    return zx_object(r, keys, values, 2);
   }
   return status(r, applied);
 }
 
-static ZxValue call(ZxRuntime *r, void *state, ZxValue input) {
-  (void)state;
-  if (input.type != ZX_STRING) {
+static ZxValue handle_request(ZxRuntime *r, ZxValue request, int framed, ZxValue body) {
+  ZxValue op = member(r, request, "op");
+  if (framed &&
+      (member(r, request, "text").type != ZX_VOID ||
+       (body.heap->length && !equal(op, "write") && !equal(op, "casWrite")))) {
     return status(r, 0);
   }
-  ZxValue parsed = zx_json_parse(r, input, 1);
-  if (!zx_truth(member(r, parsed, "ok"))) {
-    return status(r, 0);
-  }
-  ZxValue request = member(r, parsed, "value"), op = member(r, request, "op");
   if (equal(op, "ready")) {
     ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "ready")};
     ZxValue values[] = {zx_boolean(1), zx_boolean(1)};
-    return zx_json_stringify(r, zx_object(r, keys, values, 2));
+    return zx_object(r, keys, values, 2);
   }
   ZxValue ns_value = member(r, request, "namespace"),
           name_value = member(r, request, "name");
@@ -304,11 +332,11 @@ static ZxValue call(ZxRuntime *r, void *state, ZxValue input) {
   ZxValue result = status(r, 0);
   if (strlen(ns) == ns_value.heap->length && strlen(name) == name_value.heap->length) {
     if (equal(op, "read")) {
-      result = zx_json_stringify(r, read_document(r, ns, name));
+      result = read_document(r, ns, name);
     } else {
       char *file = path(ns, name);
       if (file) {
-        result = mutate(r, request, op, file);
+        result = mutate(r, request, op, file, framed, body);
         free(file);
       }
     }
@@ -316,6 +344,24 @@ static ZxValue call(ZxRuntime *r, void *state, ZxValue input) {
   free(ns);
   free(name);
   return result;
+}
+
+static ZxValue call(ZxRuntime *r, void *state, ZxValue input) {
+  (void)state;
+  int framed = storage_is_frame(input);
+  ZxValue body;
+  ZxValue parsed = storage_parse(r, input, framed, &body);
+  ZxValue reply = zx_truth(member(r, parsed, "ok"))
+                      ? handle_request(r, member(r, parsed, "value"), framed, body)
+                      : status(r, 0);
+  body = zx_void();
+  if (framed) {
+    body = member(r, reply, "text");
+    if (body.type == ZX_STRING) {
+      zx_set(r, reply, zx_utf8(r, "text"), zx_void());
+    }
+  }
+  return storage_encode(r, reply, framed, body);
 }
 
 void zx_storage_prepare(ZxRuntime *r, void *platform) {
