@@ -1,4 +1,4 @@
-import { service } from "ziran/host";
+import { service } from "ziran";
 import { documentClient } from "./client";
 import type { RemovableDocuments } from "./client";
 
