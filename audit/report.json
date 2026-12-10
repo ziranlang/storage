@@ -16,7 +16,7 @@
     "service.json": "7789622f3521ad885866fb284f667c0a4a0aadd2de5afeaef6c8257a5794222d",
     "web.ts": "9a43b9a21ed22011f58a0148a977ee6aadf6f5b17c1581c2f496e240d576d672",
     "wire.h": "b48d311713cf6b7cab9f2a6568ecad2f36f59b6bd333dedf8edfcb39234f183f",
-    "zx-package.json": "28220b6d7e258ea27a2f1f080c487d32451516ea9559a9ce3deffe108d5f9191"
+    "zx-package.json": "bbe4d69e07ed6f4d701b535e68eac59b4dc2d8452498a9eebc42c60b7d7c1d6f"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -392,6 +392,15 @@
       ],
       "scope": "Reviewed cross-realm commit notifications, validation of keys, durable readback, local write overlays, transaction ordering, and channel lifetime after disposal.",
       "verification": "Strict TypeScript and formatting passed. Private Chromium reproduced stale reads before the change and passed 38 assertions with current providers, including peer refresh, conflicts, notification of an accepted write after disposal, and a separate origin reading the same document key as missing (a4beb1c962fdd3d55f7a0867c804ca237b83)."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "5b0d5419264ea396d866f653b753fd5ec1ff5c7d",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared dependency changes with the prior review and checked each new exact commit against its canonical module checkout. All other manifest fields and reviewed source fingerprints matched."
     }
   ]
 }
