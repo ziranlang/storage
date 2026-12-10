@@ -4,19 +4,19 @@
   "audit_kind": "source-review",
   "reviewer": "Codex-assisted internal review",
   "reviewed_at": "2026-12-10",
-  "source_commit": "ea6124299556cf9dc9aeb670d1123cd30a846fa8",
+  "source_commit": "f453d7f93fe2af885694eee2a61120aa9b1e3c85",
   "source_files": {
     "accounts.ts": "95905a397e55cfe06a9ccd030c139bbe1a4720ae467d15567e9a4e691139c66b",
-    "client.c": "c6674950039396f1558d1fd2b235d03f817557b99d3f734bfad862b8d9335eb8",
-    "client.ts": "4bd5dbbdbc7fd25bc7898167c9df9d8f948a898838fc1823a400671443aa2ff0",
+    "client.c": "47a0104e3c19c06d350022d2e250d0ba68bb173190c48632d73eee6bb057a3f9",
+    "client.ts": "5a49ab7aaeae0bdf05e8b9abc2523ab48f998c622d772fee18b031dedd296b57",
     "digest.h": "728b84f3c5137c7df554a3ed433221cb4196ec33083d04a327730ec37cfa1816",
     "documents.ts": "839cbf14dff71d72b932993c29a4fc9c1d52fecfe1c85647872dbec3ed69b740",
     "native.json": "e5d8d6c50f76d416b00ca6a295d06cacef1de1ac7d132c3dd2881271330bf1ee",
-    "posix.c": "008b34e7918760249da38b8a46d8d3e60685532b3b66d098dda2cb79dbc50e3d",
+    "posix.c": "d56f7542d1b10ad2ecec3704573a9560f2229d1c5532589e9dcfcd140070f6a0",
     "service.json": "7789622f3521ad885866fb284f667c0a4a0aadd2de5afeaef6c8257a5794222d",
-    "web.ts": "f0b6aebbe9b8c2ae9a5bfeef87b2ba91f4b673e98d00054e933df1115d3d5c41",
+    "web.ts": "8fa8f06fbb1453f086a4aee506a7167d8e80f4ce7ae3c0e2a72b17b9a49befbf",
     "wire.h": "b48d311713cf6b7cab9f2a6568ecad2f36f59b6bd333dedf8edfcb39234f183f",
-    "zx-package.json": "d1cafc96a8fe2f2eab236b60549389d168ba075e371e4d1092ac6e5ff91a4b91"
+    "zx-package.json": "28220b6d7e258ea27a2f1f080c487d32451516ea9559a9ce3deffe108d5f9191"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -146,6 +146,17 @@
       ],
       "evidence": "Each client closes over a namespace and a transport. Opening retries and accepted write tickets stay attached to that transport. The client validates the response shape and uses the transport reply for terminal results. It sends the namespace and document name to the transport, where the receiving provider must enforce access restrictions and report durable outcomes.",
       "recommendation": "Use a provider that grants the requested scope and confirms durability, and review each injected transport at its provider boundary."
+    },
+    {
+      "id": "STORAGE-BG-1",
+      "severity": "low",
+      "status": "open",
+      "title": "A process killed during a write leaves its temporary file",
+      "files": [
+        "posix.c"
+      ],
+      "evidence": "Forty kill -9 trials left one orphaned mkstemp file per interrupted write next to the intact document.",
+      "recommendation": "Remove stale temporary files under the namespace lock on a later write."
     }
   ],
   "limitations": [
@@ -357,6 +368,20 @@
         "zx-package.json"
       ],
       "scope": "Compared the manifest with the preceding review. The description is the only changed field. All other reviewed source fingerprints matched."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Claude-assisted internal review",
+      "source_commit": "f453d7f93fe2af885694eee2a61120aa9b1e3c85",
+      "files": [
+        "client.c",
+        "client.ts",
+        "posix.c",
+        "web.ts",
+        "zx-package.json"
+      ],
+      "scope": "Reviewed the native background provider: job copies of paths and bytes with no runtime values on the worker, strict submission order with one change in flight, the unchanged lock, compare, temporary write, fsync, rename and directory fsync sequence, ticket states and retention, the read overlay for plain changes, reads waiting on an applying compare-and-write, discard by namespace and name prefix, the UI wake descriptor, and flushes on dispose, process exit and Android onPause.",
+      "verification": "A 26-line provider fixture matched the previous synchronous provider. The Habits 116-step real-storage check, with receipts polled to settlement, matched all 229 step and summary lines across guest and account stores, documents, receipts and outbox; only the read counter differed (180 against 134) because Habits rereads while a receipt is pending. Semantics checks covered 200 queued writes, strict order, discard of only the previous owner's queued changes, and 100 of 100 changes flushed at exit. ASan, UBSan and TSan were clean after TSan found and the review fixed a worker write to a shared path string. Forty kill -9 trials during 2 MB writes always left exactly the old or the new document; each killed write leaves its temporary file, as the previous provider did. Both Android ARM builds linked the worker and the pause hook."
     }
   ]
 }

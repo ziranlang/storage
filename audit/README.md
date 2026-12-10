@@ -110,3 +110,14 @@ Reviewed source `ea61242`. Linux and Chromium matched 256 legacy scripts and pas
 
 The manifest follow-up at `ea8b2214b78c` verified the description edit.
 All other manifest fields and reviewed source fingerprints matched.
+
+## Background provider follow-up 2026-12-10
+
+Native hosts now apply document changes on one background thread in
+submission order with the unchanged compare-and-write sequence. A 26-line
+provider fixture matched the previous synchronous provider, and the Habits
+116-step real-storage check matched all 229 step and summary lines with
+receipts polled to settlement. ASan, UBSan and TSan were clean. Forty kill -9
+trials during 2 MB writes always left the old or the new document intact, and
+both Android ARM builds linked the worker and the pause flush. An interrupted
+write leaves its temporary file behind (STORAGE-BG-1).
