@@ -81,3 +81,9 @@ WebAssembly checks compared results and wire bytes for 256 cases
 (`081f7d16a659d6bab070e2fa1f3578ccc42b`). A separate fixture exercised
 conditional writes and account isolation on POSIX and IndexedDB
 (`f426d6a4b4ee5fc8286cd1f5d03d26c0238f`).
+
+## Follow-up 2026-12-10
+
+Source baseline `0263619`. The typed client converts Lua byte strings to UTF-8 text before building document requests and account scope hashes. TypeScript strings keep their text representation. Name validation, comparison tokens, the SHA-256 scope prefix and transport ownership use the existing provider rules.
+
+Local checks compared 256 request ordering and value cases and exercised Lua on Linux and TypeScript with real Linux and browser providers.

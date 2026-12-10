@@ -3,11 +3,11 @@
   "module": "storage",
   "audit_kind": "source-review",
   "reviewer": "Codex-assisted internal review",
-  "reviewed_at": "2026-12-09",
-  "source_commit": "47961923eddd440966914d20afdee6ea75dd0d99",
+  "reviewed_at": "2026-12-10",
+  "source_commit": "02636195a1657cbe7bf3093fca99082b955f8f7e",
   "source_files": {
     "accounts.ts": "95905a397e55cfe06a9ccd030c139bbe1a4720ae467d15567e9a4e691139c66b",
-    "client.c": "f0da6315cc621f732e5908e196ad32883752d2e468e36dd850b312a05d494690",
+    "client.c": "c626f8c13a1c45f8ba6a7a649940df7edc24698524069b8902d4e3d5ac78e315",
     "client.ts": "4bd5dbbdbc7fd25bc7898167c9df9d8f948a898838fc1823a400671443aa2ff0",
     "documents.ts": "c4bde801542543b709994e46133112b30a623fb5d69d04d1d47e877b022f694f",
     "native.json": "407a5b265721d32e5819794d2bb9325c572b63a4be82106441619cf9b9655fc5",
@@ -318,6 +318,16 @@
         "zx-package.json"
       ],
       "scope": "Compared the C port with the TypeScript client at the recorded baseline. The client preserves the SHA-256 account prefix and the provider checks on document names and paths. Both pending submissions and accepted tickets retain their original transport. CAS expectations are copied into the allowed wire shapes, and only terminal provider replies settle accepted tickets. The 256-case Linux and WebAssembly wire parity and the POSIX and IndexedDB CAS checks supplement the review (081f7d16a659d6bab070e2fa1f3578ccc42b and f426d6a4b4ee5fc8286cd1f5d03d26c0238f)."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "02636195a1657cbe7bf3093fca99082b955f8f7e",
+      "files": [
+        "client.c"
+      ],
+      "scope": "The typed client converts Lua byte strings to UTF-8 text before building document requests and account scope hashes. TypeScript strings keep their text representation. Name validation, comparison tokens, the SHA-256 scope prefix and transport ownership use the existing provider rules.",
+      "verification": "Local checks compared 256 request ordering and value cases and exercised Lua on Linux and TypeScript with real Linux and browser providers."
     }
   ]
 }
