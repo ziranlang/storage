@@ -4,17 +4,19 @@
   "audit_kind": "source-review",
   "reviewer": "Codex-assisted internal review",
   "reviewed_at": "2026-12-10",
-  "source_commit": "02636195a1657cbe7bf3093fca99082b955f8f7e",
+  "source_commit": "ea6124299556cf9dc9aeb670d1123cd30a846fa8",
   "source_files": {
     "accounts.ts": "95905a397e55cfe06a9ccd030c139bbe1a4720ae467d15567e9a4e691139c66b",
-    "client.c": "c626f8c13a1c45f8ba6a7a649940df7edc24698524069b8902d4e3d5ac78e315",
+    "client.c": "c6674950039396f1558d1fd2b235d03f817557b99d3f734bfad862b8d9335eb8",
     "client.ts": "4bd5dbbdbc7fd25bc7898167c9df9d8f948a898838fc1823a400671443aa2ff0",
-    "documents.ts": "c4bde801542543b709994e46133112b30a623fb5d69d04d1d47e877b022f694f",
-    "native.json": "407a5b265721d32e5819794d2bb9325c572b63a4be82106441619cf9b9655fc5",
-    "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
-    "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
-    "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c",
-    "zx-package.json": "0d1d6821c40cda531ccbce133a4ffc8202bc0fc974b6f0d0a54bdee8d530f1ba"
+    "digest.h": "728b84f3c5137c7df554a3ed433221cb4196ec33083d04a327730ec37cfa1816",
+    "documents.ts": "839cbf14dff71d72b932993c29a4fc9c1d52fecfe1c85647872dbec3ed69b740",
+    "native.json": "e5d8d6c50f76d416b00ca6a295d06cacef1de1ac7d132c3dd2881271330bf1ee",
+    "posix.c": "008b34e7918760249da38b8a46d8d3e60685532b3b66d098dda2cb79dbc50e3d",
+    "service.json": "7789622f3521ad885866fb284f667c0a4a0aadd2de5afeaef6c8257a5794222d",
+    "web.ts": "f0b6aebbe9b8c2ae9a5bfeef87b2ba91f4b673e98d00054e933df1115d3d5c41",
+    "wire.h": "b48d311713cf6b7cab9f2a6568ecad2f36f59b6bd333dedf8edfcb39234f183f",
+    "zx-package.json": "4947b537c684c4ac63b0868c32ca2fdf2e4ee8b5ae8879e6980338f7135ab6c0"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -157,7 +159,7 @@
   "quantum": {
     "classification": "not a cryptographic module; no post-quantum exposure at the module boundary",
     "algorithms": [],
-    "notes": "The provider stores plaintext UTF-8 documents. SHA-256 derives a deterministic account name prefix. Authentication, signatures and encryption at rest belong to the application or operating system."
+    "notes": "The provider stores plaintext documents. SHA-256 derives the account prefix and describes the expected durable document for conditional mutations. Authentication, signatures and encryption at rest belong to the application or operating system."
   },
   "references": [
     {
@@ -328,6 +330,24 @@
       ],
       "scope": "The typed client converts Lua byte strings to UTF-8 text before building document requests and account scope hashes. TypeScript strings keep their text representation. Name validation, comparison tokens, the SHA-256 scope prefix and transport ownership use the existing provider rules.",
       "verification": "Local checks compared 256 request ordering and value cases and exercised Lua on Linux and TypeScript with real Linux and browser providers."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "ea6124299556cf9dc9aeb670d1123cd30a846fa8",
+      "files": [
+        "client.c",
+        "digest.h",
+        "documents.ts",
+        "native.json",
+        "posix.c",
+        "service.json",
+        "web.ts",
+        "wire.h",
+        "zx-package.json"
+      ],
+      "scope": "Reviewed versioned metadata framing, reply validation, raw document handling, legacy transport compatibility and the SHA-256 compare operation. POSIX hashes the current file under the namespace lock. IndexedDB hashes the durable row during its readwrite transaction. The target encodings match the previous byte or code-unit comparisons. Durable write, conflict and ticket settlement paths retain their existing authority and ordering.",
+      "verification": "Linux and Chromium matched 256 legacy scripts and passed framed CAS, Unicode, large-body and durable replay checks. Habits matched all 230 lines of the 116-step fixture with memory and framed POSIX documents, with 134 reads and 92 writes. Android built both ARM ABIs. The ten paired Alpha trials matched captured pixels, CSS and the saved document after normalizing generated fields. The standard repository build and formatting checks passed locally."
     }
   ]
 }

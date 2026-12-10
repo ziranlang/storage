@@ -87,3 +87,23 @@ conditional writes and account isolation on POSIX and IndexedDB
 Source baseline `0263619`. The typed client converts Lua byte strings to UTF-8 text before building document requests and account scope hashes. TypeScript strings keep their text representation. Name validation, comparison tokens, the SHA-256 scope prefix and transport ownership use the existing provider rules.
 
 Local checks compared 256 request ordering and value cases and exercised Lua on Linux and TypeScript with real Linux and browser providers.
+
+## Versioned document service framing
+
+The `documents()` client sends a `ZXStorage2` marker, a JSON header and a raw
+string body. The host string preserves the body length, including embedded NULs
+and newlines. A missing marker in a reply causes the framed client to fail. The
+explicit `documentClient()` transport and raw JSON service calls retain their
+existing request and reply formats.
+
+Conditional changes send an explicit missing expectation or a lowercase SHA-256
+digest of the expected document. Linux and Android compare the digest of the
+persisted UTF-8 bytes under the namespace lock. The browser compares the digest
+of the durable IndexedDB string's UTF-16LE code units inside the existing
+readwrite transaction. The typed Wasm digest completes synchronously before the
+transaction writes. Both providers retain their existing persisted data format.
+The digest represents content equality and depends on SHA-256 collision
+resistance. The review covers the provider boundary and calls to the digest
+implementations.
+
+Reviewed source `ea61242`. Linux and Chromium matched 256 legacy scripts and passed framed CAS, Unicode, large-body and durable replay checks. Habits matched all 230 lines of the 116-step fixture with memory and framed POSIX documents, with 134 reads and 92 writes. Android built both ARM ABIs. The ten paired Alpha trials matched captured pixels, CSS and the saved document after normalizing generated fields. The standard repository build and formatting checks passed locally.
