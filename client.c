@@ -9,7 +9,9 @@
 typedef enum { PENDING, DONE, FAILED, CONFLICT } WriteStatus;
 
 static ZxValue get(ZxRuntime *r, ZxValue object, const char *name) {
-  return object.type == ZX_OBJECT ? zx_get(r, object, zx_utf8(r, name)) : zx_void();
+  return object.type == ZX_OBJECT || object.type == ZX_TABLE
+             ? zx_get(r, object, zx_utf8(r, name))
+             : zx_void();
 }
 
 static void set(ZxRuntime *r, ZxValue object, const char *name, ZxValue value) {
@@ -144,7 +146,7 @@ static ZxValue write_handle(ZxRuntime *r, ZxValue state) {
 
 static ZxValue version(ZxRuntime *r, ZxValue expected) {
   ZxValue missing = get(r, expected, "missing");
-  ZxValue text = get(r, expected, "text");
+  ZxValue text = zx_lua_text(r, get(r, expected, "text"));
   if (is_true(missing) && text.type == ZX_VOID) {
     return object(r, (const char *[]){"missing"}, &missing, 1);
   }
@@ -191,12 +193,12 @@ static ZxValue client_method(ZxRuntime *r, ZxValue self, const ZxValue *args,
   int method = (int)captures[2].number;
   const char *names[] = {"op", "namespace", "name", "text", "expected"};
   ZxValue values[] = {zx_utf8(r, operations[method]), captures[0],
-                      count ? args[0] : zx_void()};
+                      count ? zx_lua_text(r, args[0]) : zx_void()};
   ZxValue request = object(r, names, values, method >= READY ? 1 : FIELD_COUNT(values));
   int has_text = method == WRITE || method == WRITE_IF;
   int compare = method == WRITE_IF || method == REMOVE_IF;
   if (has_text) {
-    set(r, request, "text", count > 1 ? args[1] : zx_void());
+    set(r, request, "text", count > 1 ? zx_lua_text(r, args[1]) : zx_void());
   }
   if (compare) {
     size_t index = has_text ? 2 : 1;
@@ -233,9 +235,9 @@ static ZxValue account_method(ZxRuntime *r, ZxValue self, const ZxValue *args,
   if (method >= READY) {
     return zx_call(r, callback, NULL, 0);
   }
-  ZxValue inputs[3] = {zx_binary(r, 0, prefix, count ? args[0] : zx_void()),
-                       count > 1 ? args[1] : zx_void(),
-                       count > 2 ? args[2] : zx_void()};
+  ZxValue inputs[3] = {
+      zx_binary(r, 0, prefix, count ? zx_lua_text(r, args[0]) : zx_void()),
+      count > 1 ? args[1] : zx_void(), count > 2 ? args[2] : zx_void()};
   size_t arity = method == WRITE_IF                       ? 3
                  : method == WRITE || method == REMOVE_IF ? 2
                                                           : 1;
@@ -255,7 +257,7 @@ static ZxValue make_client(ZxRuntime *r, ZxNative method, ZxValue first,
 static ZxValue document_client(ZxRuntime *r, ZxValue self, const ZxValue *args,
                                size_t count) {
   (void)self;
-  return make_client(r, client_method, count ? args[0] : zx_void(),
+  return make_client(r, client_method, count ? zx_lua_text(r, args[0]) : zx_void(),
                      count > 1 ? args[1] : zx_void());
 }
 
@@ -264,7 +266,8 @@ static ZxValue account_documents(ZxRuntime *r, ZxValue self, const ZxValue *args
   (void)self;
   ZxValue scope = count > 1 ? args[1] : zx_void();
   ZxValue prefix = zx_void();
-  const ZxValue identity[] = {get(r, scope, "owner"), get(r, scope, "node")};
+  const ZxValue identity[] = {zx_lua_text(r, get(r, scope, "owner")),
+                              zx_lua_text(r, get(r, scope, "node"))};
   if (identity[0].type == ZX_STRING && identity[0].heap->length &&
       identity[1].type == ZX_STRING && identity[1].heap->length) {
     ZxValue json = zx_json_stringify(r, zx_array(r, identity, FIELD_COUNT(identity)));
