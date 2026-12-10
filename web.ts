@@ -13,6 +13,7 @@ const VERSION = 1;
 const DOCUMENTS = "documents";
 const META = "meta";
 const MIGRATION = "documents-v2";
+const CHANGES = "ziran:documents:changed";
 const SETTLED_KEEP = 4096;
 const WIRE_MAGIC = "ZXStorage2\n";
 const LEGACY_KEY = /^ziran:([^:]*):document:([^:]+)$/;
@@ -147,8 +148,12 @@ export function prepare(host?: ServiceHost) {
   let disposed = false;
   let state: StoreState = "opening";
   let database: IDBDatabase | undefined;
+  let changes: BroadcastChannel | undefined;
+  let refreshing = false;
+  let pendingTransactions = 0;
   let next = 0;
   const settled: string[] = [];
+  const changedKeys = new Set<string>();
 
   // Durable values, served synchronously once the store opened.
   const mirror = new Map<string, string>();
@@ -165,9 +170,76 @@ export function prepare(host?: ServiceHost) {
     state = "failed";
   }
 
+  function closeChanges(): void {
+    if (disposed && !pendingTransactions) {
+      changes?.close();
+      changes = undefined;
+    }
+  }
+
+  function finishMutation(keys: string[]): void {
+    if (keys.length) {
+      changes?.postMessage(keys);
+    }
+    pendingTransactions--;
+    closeChanges();
+  }
+
+  // Notifications carry only keys. IndexedDB supplies the durable values, and
+  // refreshing the mirror leaves optimistic local writes in place.
+  function refreshPeers(): void {
+    const db = database;
+    if (!db || disposed || state !== "ready" || refreshing || !changedKeys.size) {
+      return;
+    }
+    const keys = [...changedKeys];
+    changedKeys.clear();
+    refreshing = true;
+    let transaction: IDBTransaction;
+    try {
+      transaction = db.transaction(DOCUMENTS, "readonly");
+    } catch {
+      fail();
+      return;
+    }
+    const store = transaction.objectStore(DOCUMENTS);
+    const rows = keys.map((key) => store.get(key));
+    transaction.onabort = () => fail();
+    transaction.oncomplete = () => {
+      if (disposed) {
+        return;
+      }
+      for (let i = 0; i < keys.length; i++) {
+        const row = rows[i].result as StoredDocument | undefined;
+        if (row === undefined) {
+          mirror.delete(keys[i]);
+        } else {
+          mirror.set(keys[i], row.text);
+        }
+      }
+      refreshing = false;
+      refreshPeers();
+    };
+  }
+
+  function observeChanges(event: MessageEvent): void {
+    if (disposed || state === "failed" || !Array.isArray(event.data)) {
+      return;
+    }
+    for (const key of event.data) {
+      const match = typeof key === "string" ? LEGACY_KEY.exec(key) : null;
+      if (match && validName(match[1]) && validName(match[2])) {
+        changedKeys.add(key);
+      }
+    }
+    refreshPeers();
+  }
+
   function open(): void {
     let request: IDBOpenDBRequest;
     try {
+      changes = new BroadcastChannel(CHANGES);
+      changes.onmessage = observeChanges;
       request = indexedDB.open(DATABASE, VERSION);
     } catch {
       fail();
@@ -214,8 +286,16 @@ export function prepare(host?: ServiceHost) {
     }
     const covered = new Set<string>();
     const legacy = legacyEntries();
-    transaction.onabort = () => fail();
-    transaction.oncomplete = () => load();
+    const imported: string[] = [];
+    pendingTransactions++;
+    transaction.onabort = () => {
+      fail();
+      finishMutation([]);
+    };
+    transaction.oncomplete = () => {
+      finishMutation(imported);
+      load();
+    };
     const markerRequest = transaction.objectStore(META).get(MIGRATION);
     markerRequest.onsuccess = () => {
       const marker = markerRequest.result as MigrationMarker | undefined;
@@ -243,6 +323,7 @@ export function prepare(host?: ServiceHost) {
         existingRequest.onsuccess = () => {
           const existing = existingRequest.result as StoredDocument | undefined;
           if (existing === undefined) {
+            imported.push(entry.key);
             store.put({
               key: entry.key,
               namespace: entry.namespace,
@@ -282,6 +363,7 @@ export function prepare(host?: ServiceHost) {
         }
       }
       state = "ready";
+      refreshPeers();
     };
     transaction.onabort = () => fail();
   }
@@ -425,9 +507,15 @@ export function prepare(host?: ServiceHost) {
       settleFlight(id, "failed");
       return { ok: true, id };
     }
-    transaction.oncomplete = () => settleFlight(id, "done");
-    transaction.onabort = () =>
+    pendingTransactions++;
+    transaction.oncomplete = () => {
+      settleFlight(id, "done");
+      finishMutation([key]);
+    };
+    transaction.onabort = () => {
       settleFlight(id, verdict === "conflict" ? "conflict" : "failed");
+      finishMutation([]);
+    };
     transaction.onerror = () => {};
     return { ok: true, id };
   }
@@ -533,6 +621,11 @@ export function prepare(host?: ServiceHost) {
     dispose: () => {
       disposed = true;
       state = "failed";
+      if (changes) {
+        changes.onmessage = null;
+      }
+      changedKeys.clear();
+      closeChanges();
       const db = database;
       database = undefined;
       try {
