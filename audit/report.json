@@ -3,16 +3,16 @@
   "module": "storage",
   "audit_kind": "source-review",
   "reviewer": "Codex-assisted internal review",
-  "reviewed_at": "2026-12-08",
+  "reviewed_at": "2026-12-09",
   "source_commit": "47961923eddd440966914d20afdee6ea75dd0d99",
   "source_files": {
     "accounts.ts": "734de7f44e285dbf359857ee0e986f0cb1cd662eb0ba9a48a387e99ea990bbe3",
     "client.ts": "c3fa52119a1c4f97ee8575e529e8020134032f0348d2774b8dd63b06af7a229b",
-    "documents.ts": "c659d95e8ab5607dc0c9777c87d3abb1bdd6dc2a9e40f560099de27ad21a9964",
+    "documents.ts": "c4bde801542543b709994e46133112b30a623fb5d69d04d1d47e877b022f694f",
     "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
     "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
     "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c",
-    "zx-package.json": "fbf01462112785e895ec0844a502bcfa6dd373b7e568f0c241819bb4c86e9b2c"
+    "zx-package.json": "ab3eebbf9b1443764158429eab2c8b18d1060566422a02ba16608bfdf990ec90"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -285,6 +285,24 @@
         "zx-package.json"
       ],
       "scope": "Checked the peer versions ziran/crypto-module@58955b1a25ea, ziran/host@3e9b517b8be8 against the corrected SDK declarations at adf393fc3769. Existing provider source hashes remain covered by their preceding reviews."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "0801e4a962720f3107a8b243b2bf79cd133f47f0",
+      "files": [
+        "documents.ts"
+      ],
+      "scope": "Compared documents.ts with its prior reviewed fingerprint. The only source change is the import of fixed host or UI bindings from the canonical core. The called binding, arguments, and provider implementations are identical."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "0801e4a962720f3107a8b243b2bf79cd133f47f0",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Aligned exact package peer versions to the integrated SDK graph. ziran/crypto-module@6e4bb006b6da."
     }
   ]
 }

@@ -67,3 +67,8 @@ SDK cohort. The existing provider source hashes match the preceding review.
 
 The declaration refresh advances the peer manifest pins for ziran/crypto-
 module@58955b1a25ea, ziran/host@3e9b517b8be8.
+
+Source follow-up at `0801e4a`. Compared documents.ts with its prior reviewed
+fingerprint. The only source change is the import of fixed host or UI
+bindings from the canonical core. The called binding, arguments, and
+provider implementations are identical.
