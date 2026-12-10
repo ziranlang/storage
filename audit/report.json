@@ -4,7 +4,7 @@
   "audit_kind": "source-review",
   "reviewer": "Codex-assisted internal review",
   "reviewed_at": "2026-12-10",
-  "source_commit": "f453d7f93fe2af885694eee2a61120aa9b1e3c85",
+  "source_commit": "3bc5e7ecd59c13f5a47caa20e98bbbb947db31bc",
   "source_files": {
     "accounts.ts": "95905a397e55cfe06a9ccd030c139bbe1a4720ae467d15567e9a4e691139c66b",
     "client.c": "47a0104e3c19c06d350022d2e250d0ba68bb173190c48632d73eee6bb057a3f9",
@@ -14,7 +14,7 @@
     "native.json": "e5d8d6c50f76d416b00ca6a295d06cacef1de1ac7d132c3dd2881271330bf1ee",
     "posix.c": "d56f7542d1b10ad2ecec3704573a9560f2229d1c5532589e9dcfcd140070f6a0",
     "service.json": "7789622f3521ad885866fb284f667c0a4a0aadd2de5afeaef6c8257a5794222d",
-    "web.ts": "8fa8f06fbb1453f086a4aee506a7167d8e80f4ce7ae3c0e2a72b17b9a49befbf",
+    "web.ts": "9a43b9a21ed22011f58a0148a977ee6aadf6f5b17c1581c2f496e240d576d672",
     "wire.h": "b48d311713cf6b7cab9f2a6568ecad2f36f59b6bd333dedf8edfcb39234f183f",
     "zx-package.json": "28220b6d7e258ea27a2f1f080c487d32451516ea9559a9ce3deffe108d5f9191"
   },
@@ -116,13 +116,13 @@
     {
       "id": "STOR-9",
       "severity": "low",
-      "status": "accepted",
+      "status": "fixed",
       "title": "Browser read views can lag writes from other documents",
       "files": [
         "web.ts"
       ],
-      "evidence": "The synchronous mirror loads when the provider opens and is updated on its own completions and conflicts. A conditional transaction compares with the actual IndexedDB record even when its local mirror is stale. Migration keeps legacy values intact and marks keys covered transactionally, so old writers remain separate after cutover.",
-      "recommendation": "Reopen for a fresh view or handle a conditional conflict and retry using the refreshed row."
+      "evidence": "A private Chromium baseline reproduced stale reads in existing providers after a peer committed. Current providers broadcast only changed keys after IndexedDB commits. Receivers validate keys and reread durable rows in a read-only transaction, keeping local write overlays visible. Compare-and-write still reads the current record inside its write transaction. The follow-up included already accepted writes that complete after disposal.",
+      "recommendation": "Use conditional writes to protect mutations based on a previously loaded value."
     },
     {
       "id": "STOR-10",
@@ -382,6 +382,16 @@
       ],
       "scope": "Reviewed the native background provider: job copies of paths and bytes with no runtime values on the worker, strict submission order with one change in flight, the unchanged lock, compare, temporary write, fsync, rename and directory fsync sequence, ticket states and retention, the read overlay for plain changes, reads waiting on an applying compare-and-write, discard by namespace and name prefix, the UI wake descriptor, and flushes on dispose, process exit and Android onPause.",
       "verification": "A 26-line provider fixture matched the previous synchronous provider. The Habits 116-step real-storage check, with receipts polled to settlement, matched all 229 step and summary lines across guest and account stores, documents, receipts and outbox; only the read counter differed (180 against 134) because Habits rereads while a receipt is pending. Semantics checks covered 200 queued writes, strict order, discard of only the previous owner's queued changes, and 100 of 100 changes flushed at exit. ASan, UBSan and TSan were clean after TSan found and the review fixed a worker write to a shared path string. Forty kill -9 trials during 2 MB writes always left exactly the old or the new document; each killed write leaves its temporary file, as the previous provider did. Both Android ARM builds linked the worker and the pause hook."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "3bc5e7ecd59c13f5a47caa20e98bbbb947db31bc",
+      "files": [
+        "web.ts"
+      ],
+      "scope": "Reviewed cross-realm commit notifications, validation of keys, durable readback, local write overlays, transaction ordering, and channel lifetime after disposal.",
+      "verification": "Strict TypeScript and formatting passed. Private Chromium reproduced stale reads before the change and passed 37 assertions with current providers, including peer refresh, conflicts, origin isolation, and notification of an accepted write after disposal (2cf4d58cbd664ece6b3f001eadfd19b01504)."
     }
   ]
 }

@@ -23,8 +23,11 @@ IndexedDB rows win. The legacy values remain intact because older tabs can
 still update their own store. [Indexed Database API 3.0](https://w3c.github.io/IndexedDB/)
 
 The browser's synchronous read view is local to one provider instance. It
-loads the store when opened and updates after its own writes or a conditional
-conflict. Origin storage is subject to browser quota and eviction policy.
+loads the store when opened and refreshes affected keys after peers commit.
+The same-origin channel carries only namespace and document keys. A receiver
+validates the keys and reads current values from IndexedDB, so a notification
+cannot supply document contents. Locally pending changes remain visible until
+they settle. Origin storage is subject to browser quota and eviction policy.
 All clients sharing the origin or native user account have authority to
 access the underlying documents. Account prefixes are namespacing. The
 provider stores plaintext; application-layer encryption is outside this
@@ -121,3 +124,14 @@ receipts polled to settlement. ASan, UBSan and TSan were clean. Forty kill -9
 trials during 2 MB writes always left the old or the new document intact, and
 both Android ARM builds linked the worker and the pause flush. An interrupted
 write leaves its temporary file behind (STORAGE-BG-1).
+
+## Browser peer refresh follow-up 2026-12-10
+
+Reviewed source `3bc5e7e`. IndexedDB commit and migration completion trigger
+key notifications. Read-only transactions refresh the durable mirror while
+keeping local overlays and transactional compare-and-write unchanged.
+Disposal prevents new operations and keeps the channel until already accepted
+writes can publish their committed keys. Private Chromium checks exercised
+the original stale read, cross-realm updates and removal, concurrent writes,
+conditional conflicts, origin isolation and settlement after disposal. All
+37 assertions passed (`2cf4d58cbd664ece6b3f001eadfd19b01504`).
