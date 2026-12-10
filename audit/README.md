@@ -72,3 +72,12 @@ Source follow-up at `0801e4a`. Compared documents.ts with its prior reviewed
 fingerprint. The only source change is the import of fixed host or UI
 bindings from the canonical core. The called binding, arguments, and
 provider implementations are identical.
+
+The C client follow-up used `d2b486f` as its comparison baseline. It traced
+request construction, scoped name derivation and transport ownership through
+opening retries, accepted tickets and terminal replies. The POSIX and
+IndexedDB providers matched their previous fingerprints. Local Linux and
+WebAssembly checks compared results and wire bytes for 256 cases
+(`081f7d16a659d6bab070e2fa1f3578ccc42b`). A separate fixture exercised
+conditional writes and account isolation on POSIX and IndexedDB
+(`f426d6a4b4ee5fc8286cd1f5d03d26c0238f`).

@@ -1,0 +1,4 @@
+{
+  "register": "zx_storage_register",
+  "sources": ["client.c"]
+}

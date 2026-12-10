@@ -6,13 +6,15 @@
   "reviewed_at": "2026-12-09",
   "source_commit": "47961923eddd440966914d20afdee6ea75dd0d99",
   "source_files": {
-    "accounts.ts": "734de7f44e285dbf359857ee0e986f0cb1cd662eb0ba9a48a387e99ea990bbe3",
-    "client.ts": "c3fa52119a1c4f97ee8575e529e8020134032f0348d2774b8dd63b06af7a229b",
+    "accounts.ts": "95905a397e55cfe06a9ccd030c139bbe1a4720ae467d15567e9a4e691139c66b",
+    "client.c": "f0da6315cc621f732e5908e196ad32883752d2e468e36dd850b312a05d494690",
+    "client.ts": "4bd5dbbdbc7fd25bc7898167c9df9d8f948a898838fc1823a400671443aa2ff0",
     "documents.ts": "c4bde801542543b709994e46133112b30a623fb5d69d04d1d47e877b022f694f",
+    "native.json": "407a5b265721d32e5819794d2bb9325c572b63a4be82106441619cf9b9655fc5",
     "posix.c": "0a76eda120cf272403d67f1544490b6ba1b5f09c596738b0b38ec8364c58752a",
     "service.json": "16ed24970ccc117be2d7217951785f6e3e2d7d501cf871f125318e4b15aae078",
     "web.ts": "6ed5102e253a9450e3a7015e5c56fec89b58b3f1062662c98249c8fc10839f9c",
-    "zx-package.json": "ab3eebbf9b1443764158429eab2c8b18d1060566422a02ba16608bfdf990ec90"
+    "zx-package.json": "0d1d6821c40cda531ccbce133a4ffc8202bc0fc974b6f0d0a54bdee8d530f1ba"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -34,7 +36,7 @@
       "title": "No document size bound on reads or writes",
       "files": [
         "posix.c",
-        "client.ts"
+        "client.c"
       ],
       "evidence": "The native read buffer grows with document size. The browser provider loads all origin documents into a synchronous mirror and holds pending transaction values. Filesystem and browser quota constrain persistent storage independently of the guest heap.",
       "recommendation": "Owner decision: a documented size cap changes API behavior for legitimately large documents, so it was not changed unilaterally; keep in mind when sizing device storage."
@@ -92,7 +94,7 @@
       "status": "fixed",
       "title": "Native conditional updates could race a writer and return an incorrect result",
       "files": [
-        "client.ts",
+        "client.c",
         "posix.c"
       ],
       "evidence": "All current native mutations lock the namespace directory while comparing and applying the change. A true mismatch returns conflict; I/O errors return failure. Name validation now precedes conditional paths, including embedded-NUL rejection. The native probe verified nine rounds of eight competing writes with one durable winner per round.",
@@ -126,9 +128,9 @@
       "status": "fixed",
       "title": "A rejected opening-time write handle could resubmit a failed change",
       "files": [
-        "client.ts"
+        "client.c"
       ],
-      "evidence": "Focused source review traced retrying(): before acceptance, permanent rejection returned failed without retaining that state. A later poll could call the provider again and apply the old request. The rejected guard now retains failure before any subsequent provider call. Accepted flights still use their existing cached terminal states. Supplementary controlled-host reproductions failed for all four mutation APIs before the change and passed afterward; 32 compiled ZX assertions also passed.",
+      "evidence": "Focused source review traced retrying(): before acceptance, permanent rejection returned failed without retaining that state. A later poll could call the provider again and apply the old request. The rejected guard now retains failure before any subsequent provider call. Accepted flights still use their existing cached terminal states. Supplementary controlled-host reproductions failed for all four mutation APIs before the change and passed afterward; 32 compiled ZX assertions also passed. The C client clears its pending request and transport on permanent rejection. Subsequent status calls read the cached failure.",
       "recommendation": "Treat a failed handle as terminal. An explicit retry must create a new request."
     },
     {
@@ -137,7 +139,7 @@
       "status": "open",
       "title": "Injected transports hold the authority to confirm durability and enforce scope",
       "files": [
-        "client.ts",
+        "client.c",
         "documents.ts"
       ],
       "evidence": "Each client closes over a namespace and a transport. Opening retries and accepted write tickets stay attached to that transport. The client validates the response shape and uses the transport reply for terminal results. It sends the namespace and document name to the transport, where the receiving provider must enforce access restrictions and report durable outcomes.",
@@ -303,6 +305,19 @@
         "zx-package.json"
       ],
       "scope": "Aligned exact package peer versions to the integrated SDK graph. ziran/crypto-module@6e4bb006b6da."
+    },
+    {
+      "reviewed_at": "2026-12-09",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "d2b486fa918b00ee3d0629e4eeb11a5c4bc2a992",
+      "files": [
+        "accounts.ts",
+        "client.c",
+        "client.ts",
+        "native.json",
+        "zx-package.json"
+      ],
+      "scope": "Compared the C port with the TypeScript client at the recorded baseline. The client preserves the SHA-256 account prefix and the provider checks on document names and paths. Both pending submissions and accepted tickets retain their original transport. CAS expectations are copied into the allowed wire shapes, and only terminal provider replies settle accepted tickets. The 256-case Linux and WebAssembly wire parity and the POSIX and IndexedDB CAS checks supplement the review (081f7d16a659d6bab070e2fa1f3578ccc42b and f426d6a4b4ee5fc8286cd1f5d03d26c0238f)."
     }
   ]
 }

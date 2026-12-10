@@ -17,11 +17,10 @@
     }
   },
   "dependencies": {
-    "ziran/crypto-module": "6e4bb006b6da4dcf6a0b7e593aa57edfdc32de5b",
-    "ziran/json": "latest",
     "ziran/host": "3e9b517b8be891b3f826fff16d326dacadeadf27"
   },
   "hosts": {
+    "native": "native.json",
     "service": "service.json",
     "include": [
       "posix.c"
