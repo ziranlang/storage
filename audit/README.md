@@ -135,3 +135,20 @@ writes can publish their committed keys. Private Chromium checks exercised
 the original stale read, cross-realm updates and removal, concurrent writes,
 conditional conflicts, origin isolation and settlement after disposal. All
 38 assertions passed (`a4beb1c962fdd3d55f7a0867c804ca237b83`).
+
+## Browser C provider follow-up 2026-12-10
+
+Reviewed source `a385bec`. The browser provider now implements request
+validation, migration, overlays, flight settlement, conditional writes and
+peer refresh in C. Its JavaScript adapter supplies the browser API calls.
+Document strings stay behind owned handles; replacement, rejected requests
+and late transaction callbacks release those handles. Names, database keys,
+migration markers and both request formats retain their previous meaning.
+
+A current-tree linked package matched the previous TypeScript implementation
+on all 3,167 differential lines, including 3,000 malformed JSON mutations.
+Private Chromium suites matched on 36, 38 and 37 assertions. ASan and UBSan
+were clean on the differential and the 25-round handle lifetime run: each
+settled round held 1,133 handles, and disposal plus pending write settlement
+left only 12 permanent reply handles. Core and consuming app checks passed
+locally. The native and Android providers were unchanged.

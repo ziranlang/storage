@@ -4,7 +4,7 @@
   "audit_kind": "source-review",
   "reviewer": "Codex-assisted internal review",
   "reviewed_at": "2026-12-10",
-  "source_commit": "3bc5e7ecd59c13f5a47caa20e98bbbb947db31bc",
+  "source_commit": "a385bec6bfd5a3c70493bd32d65331c05523ebcd",
   "source_files": {
     "accounts.ts": "95905a397e55cfe06a9ccd030c139bbe1a4720ae467d15567e9a4e691139c66b",
     "client.c": "47a0104e3c19c06d350022d2e250d0ba68bb173190c48632d73eee6bb057a3f9",
@@ -13,8 +13,9 @@
     "documents.ts": "839cbf14dff71d72b932993c29a4fc9c1d52fecfe1c85647872dbec3ed69b740",
     "native.json": "e5d8d6c50f76d416b00ca6a295d06cacef1de1ac7d132c3dd2881271330bf1ee",
     "posix.c": "d56f7542d1b10ad2ecec3704573a9560f2229d1c5532589e9dcfcd140070f6a0",
-    "service.json": "7789622f3521ad885866fb284f667c0a4a0aadd2de5afeaef6c8257a5794222d",
-    "web.ts": "9a43b9a21ed22011f58a0148a977ee6aadf6f5b17c1581c2f496e240d576d672",
+    "service.json": "dd0e16f4068834600cf09daa26e4f37f8d72d004d51703723c0a370af4a68d29",
+    "web-adapter.js": "68bab253b308a32bc87a26f8f9d6820d7f8cbb9f0715b1156f10c0ca07bd83f3",
+    "web.c": "be7c3633de0457b55b9ad0564d08ec3a41232210e852139863a15aa3bcc51e66",
     "wire.h": "b48d311713cf6b7cab9f2a6568ecad2f36f59b6bd333dedf8edfcb39234f183f",
     "zx-package.json": "bbe4d69e07ed6f4d701b535e68eac59b4dc2d8452498a9eebc42c60b7d7c1d6f"
   },
@@ -26,7 +27,7 @@
       "status": "fixed",
       "title": "Browser provider honored operations after dispose because it lacked the disposed guard its sibling providers have",
       "files": [
-        "web.ts"
+        "web.c"
       ],
       "evidence": "The current IndexedDB provider rejects calls after dispose, closes its connection and discards an open completed after disposal. The previous localStorage implementation lacked this guard before the first review.",
       "recommendation": "Applied here. The native provider is freed by the runtime and needs no guard."
@@ -50,7 +51,7 @@
       "title": "Browser origin storage remains subject to user-agent durability and eviction policy",
       "files": [
         "posix.c",
-        "web.ts"
+        "web.c"
       ],
       "evidence": "Browser accept and migration request strict IndexedDB durability and use transaction completion. Strict is a durability hint; the origin bucket remains subject to quota, user clearance and browser eviction policy. Native mutation syncs the destination file for writes and the containing directory for changes.",
       "recommendation": "Document the guarantees providers can report and use application synchronization for data that must survive local storage loss."
@@ -74,7 +75,7 @@
       "files": [
         "posix.c",
         "accounts.ts",
-        "web.ts"
+        "web.c"
       ],
       "evidence": "Native namespaces share one Unix user account. Browser data is shared by the origin. accountDocuments prefixes names with a SHA-256 hash of the exact owner and node. Both hosts validate the ordinary document and namespace components. The account prefix carries no independent authority.",
       "recommendation": "Documented trust boundary: the module provides durable documents, not confinement. Guests needing stronger isolation need owner-level separation."
@@ -108,7 +109,7 @@
       "status": "fixed",
       "title": "A failed newer browser write could hide a previous committed write",
       "files": [
-        "web.ts"
+        "web.c"
       ],
       "evidence": "Each successful IndexedDB completion updates the durable mirror. Overlay removal after the current chain settles reveals the last successful value, including when the newest change aborts. The Chromium probe exercised competing writes, an abort after another commit, and a fresh read after reopening.",
       "recommendation": "Use the write handle to distinguish accepted and committed values."
@@ -119,7 +120,7 @@
       "status": "fixed",
       "title": "Browser read views can lag writes from other documents",
       "files": [
-        "web.ts"
+        "web.c"
       ],
       "evidence": "A private Chromium baseline reproduced stale reads in existing providers after a peer committed. Current providers broadcast only changed keys after IndexedDB commits. Receivers validate keys and reread durable rows in a read-only transaction, keeping local write overlays visible. Compare-and-write still reads the current record inside its write transaction. The follow-up included already accepted writes that complete after disposal.",
       "recommendation": "Use conditional writes to protect mutations based on a previously loaded value."
@@ -401,6 +402,18 @@
         "zx-package.json"
       ],
       "scope": "Compared dependency changes with the prior review and checked each new exact commit against its canonical module checkout. All other manifest fields and reviewed source fingerprints matched."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted implementation review",
+      "source_commit": "a385bec6bfd5a3c70493bd32d65331c05523ebcd",
+      "files": [
+        "service.json",
+        "web.c",
+        "web-adapter.js"
+      ],
+      "scope": "Ported browser request validation, optimistic overlays, flight settlement and pruning, conditional writes, migration coverage, peer refresh and disposal into C. The JavaScript adapter makes IndexedDB, localStorage and BroadcastChannel calls. Document contents remain JavaScript strings owned through the core string-handle ABI; all copied or created handles are released on replacement, rejected requests or settlement, including late callbacks after disposal. Existing origin keys and wire bytes are unchanged.",
+      "verification": "Local current-tree linked-package WebAssembly builds matched the committed TypeScript provider on 3,167 differential lines, including 3,000 malformed JSON mutations, Unicode and 200,000-character documents. Three private headless Chromium suites matched on 36, 38 and 37 assertions, covering migration, peers, optimistic writes, conditional conflicts, origin isolation and accepted writes after disposal. An ASan+UBSan build matched the same differential with browser sanitizer diagnostics observed. A 25-round sanitizer lifetime run stayed at 1,133 live text handles after each settled round and fell from 62 after disposal with 50 writes pending to 12 permanent reply handles after settlement. Core make check, scoped formatting, and Habits, Diary and Practice type/compiler checks passed locally. Linux/Android provider sources were unchanged; no device install or CI run was performed."
     }
   ]
 }
