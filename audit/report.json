@@ -16,7 +16,7 @@
     "service.json": "7789622f3521ad885866fb284f667c0a4a0aadd2de5afeaef6c8257a5794222d",
     "web.ts": "f0b6aebbe9b8c2ae9a5bfeef87b2ba91f4b673e98d00054e933df1115d3d5c41",
     "wire.h": "b48d311713cf6b7cab9f2a6568ecad2f36f59b6bd333dedf8edfcb39234f183f",
-    "zx-package.json": "4947b537c684c4ac63b0868c32ca2fdf2e4ee8b5ae8879e6980338f7135ab6c0"
+    "zx-package.json": "d1cafc96a8fe2f2eab236b60549389d168ba075e371e4d1092ac6e5ff91a4b91"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -348,6 +348,15 @@
       ],
       "scope": "Reviewed versioned metadata framing, reply validation, raw document handling, legacy transport compatibility and the SHA-256 compare operation. POSIX hashes the current file under the namespace lock. IndexedDB hashes the durable row during its readwrite transaction. The target encodings match the previous byte or code-unit comparisons. Durable write, conflict and ticket settlement paths retain their existing authority and ordering.",
       "verification": "Linux and Chromium matched 256 legacy scripts and passed framed CAS, Unicode, large-body and durable replay checks. Habits matched all 230 lines of the 116-step fixture with memory and framed POSIX documents, with 134 reads and 92 writes. Android built both ARM ABIs. The ten paired Alpha trials matched captured pixels, CSS and the saved document after normalizing generated fields. The standard repository build and formatting checks passed locally."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "ea8b2214b78c15fddef7f390d264736eafe255ad",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the manifest with the preceding review. The description is the only changed field. All other reviewed source fingerprints matched."
     }
   ]
 }

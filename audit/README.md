@@ -107,3 +107,6 @@ resistance. The review covers the provider boundary and calls to the digest
 implementations.
 
 Reviewed source `ea61242`. Linux and Chromium matched 256 legacy scripts and passed framed CAS, Unicode, large-body and durable replay checks. Habits matched all 230 lines of the 116-step fixture with memory and framed POSIX documents, with 134 reads and 92 writes. Android built both ARM ABIs. The ten paired Alpha trials matched captured pixels, CSS and the saved document after normalizing generated fields. The standard repository build and formatting checks passed locally.
+
+The manifest follow-up at `ea8b2214b78c` verified the description edit.
+All other manifest fields and reviewed source fingerprints matched.
