@@ -17,7 +17,7 @@
     "web-adapter.js": "68bab253b308a32bc87a26f8f9d6820d7f8cbb9f0715b1156f10c0ca07bd83f3",
     "web.c": "be7c3633de0457b55b9ad0564d08ec3a41232210e852139863a15aa3bcc51e66",
     "wire.h": "b48d311713cf6b7cab9f2a6568ecad2f36f59b6bd333dedf8edfcb39234f183f",
-    "zx-package.json": "bbe4d69e07ed6f4d701b535e68eac59b4dc2d8452498a9eebc42c60b7d7c1d6f"
+    "zx-package.json": "0c649c29efd37680a1cb751190ca8c03c6bf3d65147d7cfa615ce227d0bc1a14"
   },
   "status": "reviewed-with-findings",
   "findings": [
@@ -414,6 +414,15 @@
       ],
       "scope": "Ported browser request validation, optimistic overlays, flight settlement and pruning, conditional writes, migration coverage, peer refresh and disposal into C. The JavaScript adapter makes IndexedDB, localStorage and BroadcastChannel calls. Document contents remain JavaScript strings owned through the core string-handle ABI; all copied or created handles are released on replacement, rejected requests or settlement, including late callbacks after disposal. Existing origin keys and wire bytes are unchanged.",
       "verification": "Local current-tree linked-package WebAssembly builds matched the committed TypeScript provider on 3,167 differential lines, including 3,000 malformed JSON mutations, Unicode and 200,000-character documents. Three private headless Chromium suites matched on 36, 38 and 37 assertions, covering migration, peers, optimistic writes, conditional conflicts, origin isolation and accepted writes after disposal. An ASan+UBSan build matched the same differential with browser sanitizer diagnostics observed. A 25-round sanitizer lifetime run stayed at 1,133 live text handles after each settled round and fell from 62 after disposal with 50 writes pending to 12 permanent reply handles after settlement. Core make check, scoped formatting, and Habits, Diary and Practice type/compiler checks passed locally. Linux/Android provider sources were unchanged; no device install or CI run was performed."
+    },
+    {
+      "reviewed_at": "2026-12-10",
+      "reviewer": "Codex-assisted internal review",
+      "source_commit": "f825c2f4d401ef40033a9cd49144098fcd1a955f",
+      "files": [
+        "zx-package.json"
+      ],
+      "scope": "Compared the exact dependency pins with their reviewed manifest and verified each new pin descends from the old pin in its canonical repository. The changed declarations are ziran/host. Other manifest fields and reviewed file fingerprints matched. This follow-up reviewed the manifest changes."
     }
   ]
 }
