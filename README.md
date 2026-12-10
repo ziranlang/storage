@@ -1,7 +1,7 @@
 # Document storage
 
 `documents(namespace)` supplies `read(name)`, `write(name, text)`,
-`remove(name)` and `ready()` operations through an optional host service.
+`remove(name)` and `ready()` operations through a host service.
 Importing only storage interfaces does not select a provider. The execution
 core has no document hooks or filesystem implementation.
 
