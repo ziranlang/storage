@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "ziran/storage",
-  "description": "Generic Tao storage module for portable ZX applications.",
+  "description": "Read and write an app's documents.",
   "entries": {
     "accounts": {
       "source": "accounts.ts",
