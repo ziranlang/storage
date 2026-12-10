@@ -391,7 +391,7 @@
         "web.ts"
       ],
       "scope": "Reviewed cross-realm commit notifications, validation of keys, durable readback, local write overlays, transaction ordering, and channel lifetime after disposal.",
-      "verification": "Strict TypeScript and formatting passed. Private Chromium reproduced stale reads before the change and passed 37 assertions with current providers, including peer refresh, conflicts, origin isolation, and notification of an accepted write after disposal (2cf4d58cbd664ece6b3f001eadfd19b01504)."
+      "verification": "Strict TypeScript and formatting passed. Private Chromium reproduced stale reads before the change and passed 38 assertions with current providers, including peer refresh, conflicts, notification of an accepted write after disposal, and a separate origin reading the same document key as missing (a4beb1c962fdd3d55f7a0867c804ca237b83)."
     }
   ]
 }

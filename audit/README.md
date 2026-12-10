@@ -134,4 +134,4 @@ Disposal prevents new operations and keeps the channel until already accepted
 writes can publish their committed keys. Private Chromium checks exercised
 the original stale read, cross-realm updates and removal, concurrent writes,
 conditional conflicts, origin isolation and settlement after disposal. All
-37 assertions passed (`2cf4d58cbd664ece6b3f001eadfd19b01504`).
+38 assertions passed (`a4beb1c962fdd3d55f7a0867c804ca237b83`).
