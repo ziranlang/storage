@@ -16,6 +16,11 @@ transaction. Existing IndexedDB rows take precedence. The old keys stay in
 place, including any updates an old tab writes after migration. Subsequent
 document reads and writes use IndexedDB and report failure when unavailable.
 
+The browser provider is C (`web.c`) compiled into the app's WebAssembly, with
+`web-adapter.js` making only the IndexedDB, localStorage and BroadcastChannel
+calls. Document texts stay JavaScript strings that the C provider holds by
+handle, so reads and writes never copy them through WebAssembly memory.
+
 Names contain nonempty ASCII letters, digits, `_`, `-` and `.`, excluding `.`
 and `..`. Missing reads succeed with `missing:true`; invalid names, unavailable
 hosts, disposed providers, invalid UTF-8 and IO failures report failure.

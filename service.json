@@ -16,8 +16,11 @@
       "libcrypto >= 3.0.0"
     ]
   },
-  "web": "web.ts",
-  "webNatives": [
-    "storage"
-  ]
+  "web": {
+    "sources": [
+      "web.c"
+    ],
+    "adapter": "web-adapter.js",
+    "register": "zx_storage_web_register"
+  }
 }
