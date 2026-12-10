@@ -3,12 +3,17 @@
 #include "digest.h"
 #include "wire.h"
 #include <errno.h>
+#include <pthread.h>
+#include <stdint.h>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/eventfd.h>
+#endif
 
 static int filename(const char *name) {
   if (!*name || !strcmp(name, ".") || !strcmp(name, "..")) {
@@ -201,12 +206,12 @@ static int equal(ZxValue value, const char *text) {
 
 // Compare-and-write precondition: 1 matches, 0 mismatch, -1 IO failure.
 static int document_matches(const char *file, int missing, const char *text,
-                            size_t length, ZxValue expected_digest) {
+                            size_t length, const char *expected_digest) {
   FILE *stream = fopen(file, "rb");
   if (!stream) {
     return errno == ENOENT ? missing : -1;
   }
-  int hash = expected_digest.type == ZX_STRING;
+  int hash = expected_digest != NULL;
   EVP_MD_CTX *digest = hash ? EVP_MD_CTX_new() : NULL;
   if (hash && (!digest || !EVP_DigestInit_ex(digest, EVP_sha256(), NULL))) {
     EVP_MD_CTX_free(digest);
@@ -239,7 +244,7 @@ static int document_matches(const char *file, int missing, const char *text,
           matches = -1;
         } else {
           storage_digest_hex(bytes, hex);
-          matches = equal(expected_digest, hex);
+          matches = !strcmp(expected_digest, hex);
         }
       } else {
         matches = used + count == length;
@@ -254,6 +259,145 @@ static int document_matches(const char *file, int missing, const char *text,
   return fclose(stream) ? -1 : matches;
 }
 
+enum { JOB_WRITE, JOB_REMOVE, JOB_CAS_WRITE, JOB_CAS_REMOVE };
+
+enum { JOB_PENDING, JOB_DONE, JOB_FAILED, JOB_CONFLICT };
+
+enum { SETTLED_KEEP = 4096, STORAGE_LIMIT = 16 };
+
+typedef struct Job {
+  struct Job *next;
+  uint64_t id;
+  int kind, absent, running;
+  char *ns, *name, *file, *text, *expected, *digest;
+  size_t length, expected_length;
+} Job;
+
+typedef struct {
+  pthread_mutex_t lock;
+  pthread_cond_t changed;
+  pthread_t thread;
+  int started, stopping, wake_fd, woken;
+  Job *head, *tail;
+  uint64_t next;
+  uint64_t settled_id[SETTLED_KEEP];
+  unsigned char settled_state[SETTLED_KEEP];
+  size_t settled_at;
+} Storage;
+
+static Storage *live_storage[STORAGE_LIMIT];
+static pthread_mutex_t live_lock = PTHREAD_MUTEX_INITIALIZER;
+static int flush_registered;
+
+static void free_job(Job *job) {
+  free(job->ns);
+  free(job->name);
+  free(job->file);
+  free(job->text);
+  free(job->expected);
+  free(job->digest);
+  free(job);
+}
+
+static int run_job(Job *job) {
+  int cas = job->kind == JOB_CAS_WRITE || job->kind == JOB_CAS_REMOVE;
+  int remove = job->kind == JOB_REMOVE || job->kind == JOB_CAS_REMOVE;
+  char *locked = strdup(job->file);
+  int directory = locked ? locked_directory(locked, !remove || cas) : -1;
+  int error = errno;
+  free(locked);
+  if (directory < 0) {
+    return remove && !cas && error == ENOENT ? JOB_DONE : JOB_FAILED;
+  }
+  int matches = 1, applied = 0;
+  if (cas) {
+    matches = document_matches(job->file, job->absent, job->expected,
+                               job->expected_length, job->digest);
+  }
+  if (matches == 1) {
+    applied = remove ? remove_document(job->file, directory)
+                     : write_document(job->file, directory, job->text, job->length);
+  }
+  close(directory);
+  return matches == 0 ? JOB_CONFLICT : applied ? JOB_DONE : JOB_FAILED;
+}
+
+static void record(Storage *s, uint64_t id, int state) {
+  s->settled_id[s->settled_at] = id;
+  s->settled_state[s->settled_at] = (unsigned char)state;
+  s->settled_at = (s->settled_at + 1) % SETTLED_KEEP;
+}
+
+static void signal_settled(Storage *s) {
+#ifdef __linux__
+  if (s->wake_fd >= 0) {
+    uint64_t one = 1;
+    ssize_t written = write(s->wake_fd, &one, sizeof one);
+    (void)written;
+  }
+#endif
+}
+
+static void *worker(void *data) {
+  Storage *s = data;
+  pthread_mutex_lock(&s->lock);
+  for (;;) {
+    while (!s->head && !s->stopping) {
+      pthread_cond_wait(&s->changed, &s->lock);
+    }
+    Job *job = s->head;
+    if (!job) {
+      break;
+    }
+    job->running = 1;
+    pthread_mutex_unlock(&s->lock);
+    int state = run_job(job);
+    pthread_mutex_lock(&s->lock);
+    s->head = job->next;
+    if (!s->head) {
+      s->tail = NULL;
+    }
+    record(s, job->id, state);
+    free_job(job);
+    pthread_cond_broadcast(&s->changed);
+    signal_settled(s);
+  }
+  pthread_mutex_unlock(&s->lock);
+  return NULL;
+}
+
+static void flush(Storage *s) {
+  pthread_mutex_lock(&s->lock);
+  while (s->head) {
+    pthread_cond_wait(&s->changed, &s->lock);
+  }
+  pthread_mutex_unlock(&s->lock);
+}
+
+static void flush_all(void) {
+  pthread_mutex_lock(&live_lock);
+  for (size_t i = 0; i < STORAGE_LIMIT; i++) {
+    if (live_storage[i]) {
+      flush(live_storage[i]);
+    }
+  }
+  pthread_mutex_unlock(&live_lock);
+}
+
+static void release_wake(ZxRuntime *r, Storage *s) {
+#ifdef __linux__
+  if (s->wake_fd >= 0) {
+    uint64_t count;
+    ssize_t drained = read(s->wake_fd, &count, sizeof count);
+    (void)drained;
+  }
+#endif
+  if (s->woken && !s->head && r->wake) {
+    r->wake(r, s->wake_fd, 0);
+    s->woken = 0;
+  }
+}
+
 static ZxValue member(ZxRuntime *r, ZxValue value, const char *name) {
   return value.type == ZX_OBJECT ? zx_get(r, value, zx_utf8(r, name)) : zx_void();
 }
@@ -263,8 +407,25 @@ static ZxValue status(ZxRuntime *r, int ok) {
   return zx_object(r, &key, &value, 1);
 }
 
-static ZxValue mutate(ZxRuntime *r, ZxValue request, ZxValue op, char *file, int framed,
-                      ZxValue body) {
+static ZxValue ticket(ZxRuntime *r, uint64_t id) {
+  char text[32];
+  snprintf(text, sizeof text, "W%llu", (unsigned long long)id);
+  ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "id")};
+  ZxValue values[] = {zx_boolean(1), zx_utf8(r, text)};
+  return zx_object(r, keys, values, 2);
+}
+
+static char *copy_text(const char *text) {
+  char *copy = text ? strdup(text) : NULL;
+  if (text && !copy) {
+    zx_error("out of memory");
+  }
+  return copy;
+}
+
+static ZxValue enqueue(ZxRuntime *r, Storage *s, ZxValue request, ZxValue op,
+                       const char *ns, const char *name, char *file, int framed,
+                       ZxValue body) {
   int cas = equal(op, "casWrite") || equal(op, "casRemove");
   int remove = equal(op, "remove") || equal(op, "casRemove");
   ZxValue text = framed ? body : member(r, request, "text");
@@ -281,37 +442,148 @@ static ZxValue mutate(ZxRuntime *r, ZxValue request, ZxValue op, char *file, int
       (!expectation || (framed && member(r, expected, "text").type != ZX_VOID))) {
     return status(r, 0);
   }
-  int directory = locked_directory(file, !remove || cas);
-  if (directory < 0) {
-    return status(r, remove && !cas && errno == ENOENT);
+  Job *job = calloc(1, sizeof *job);
+  if (!job) {
+    zx_error("out of memory");
   }
-  int matches = 1, applied = 0;
-  if (cas) {
-    size_t length = 0;
-    char *bytes = absent || framed ? NULL : zx_to_utf8_bytes(r, want, &length);
-    matches = document_matches(file, absent, bytes, length, framed ? want : zx_void());
-    free(bytes);
+  job->kind = cas ? (remove ? JOB_CAS_REMOVE : JOB_CAS_WRITE)
+                  : (remove ? JOB_REMOVE : JOB_WRITE);
+  job->absent = absent;
+  job->ns = copy_text(ns);
+  job->name = copy_text(name);
+  job->file = copy_text(file);
+  if (!remove) {
+    job->text = zx_to_utf8_bytes(r, text, &job->length);
   }
-  if (matches == 1) {
-    if (remove) {
-      applied = remove_document(file, directory);
+  if (cas && !absent) {
+    if (framed) {
+      job->digest = zx_to_utf8(r, want);
     } else {
-      size_t length = 0;
-      char *bytes = zx_to_utf8_bytes(r, text, &length);
-      applied = write_document(file, directory, bytes, length);
-      free(bytes);
+      job->expected = zx_to_utf8_bytes(r, want, &job->expected_length);
     }
   }
-  close(directory);
-  if (matches == 0) {
-    ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "conflict")};
-    ZxValue values[] = {zx_boolean(1), zx_boolean(1)};
-    return zx_object(r, keys, values, 2);
+  pthread_mutex_lock(&s->lock);
+  if (!s->started) {
+    if (pthread_create(&s->thread, NULL, worker, s)) {
+      pthread_mutex_unlock(&s->lock);
+      free_job(job);
+      return status(r, 0);
+    }
+    s->started = 1;
   }
-  return status(r, applied);
+  job->id = ++s->next;
+  if (s->tail) {
+    s->tail->next = job;
+  } else {
+    s->head = job;
+  }
+  s->tail = job;
+  uint64_t id = job->id;
+  pthread_cond_broadcast(&s->changed);
+  pthread_mutex_unlock(&s->lock);
+  if (!s->woken && s->wake_fd >= 0 && r->wake && r->wake(r, s->wake_fd, 1) == 0) {
+    s->woken = 1;
+  }
+  return ticket(r, id);
 }
 
-static ZxValue handle_request(ZxRuntime *r, ZxValue request, int framed, ZxValue body) {
+static ZxValue overlay_result(ZxRuntime *r, const Job *job) {
+  ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "missing"), zx_utf8(r, "text")};
+  int missing = job->kind == JOB_REMOVE;
+  ZxValue values[] = {zx_boolean(1), zx_boolean(missing),
+                      missing ? zx_utf8(r, "")
+                              : zx_utf8_bytes(r, job->text, job->length)};
+  return zx_object(r, keys, values, 3);
+}
+
+static ZxValue read_view(ZxRuntime *r, Storage *s, const char *ns, const char *name) {
+  char *file = path(ns, name);
+  if (file) {
+    pthread_mutex_lock(&s->lock);
+    for (;;) {
+      const Job *overlay = NULL;
+      int running = 0;
+      for (const Job *job = s->head; job; job = job->next) {
+        if (!strcmp(job->file, file)) {
+          if (job->kind == JOB_WRITE || job->kind == JOB_REMOVE) {
+            overlay = job;
+          } else if (job->running) {
+            running = 1;
+          }
+        }
+      }
+      if (overlay) {
+        ZxValue result = overlay_result(r, overlay);
+        pthread_mutex_unlock(&s->lock);
+        free(file);
+        return result;
+      }
+      if (!running) {
+        break;
+      }
+      pthread_cond_wait(&s->changed, &s->lock);
+    }
+    pthread_mutex_unlock(&s->lock);
+    free(file);
+  }
+  return read_document(r, ns, name);
+}
+
+static const char *const state_names[] = {"pending", "done", "failed", "conflict"};
+
+static ZxValue ticket_status(ZxRuntime *r, Storage *s, ZxValue id) {
+  char *text = id.type == ZX_STRING ? zx_to_utf8(r, id) : NULL;
+  char *end = NULL;
+  unsigned long long number =
+      text && text[0] == 'W' && text[1] ? strtoull(text + 1, &end, 10) : 0;
+  int valid = number && end && !*end;
+  free(text);
+  int state = -1;
+  pthread_mutex_lock(&s->lock);
+  if (valid) {
+    for (const Job *job = s->head; job && state < 0; job = job->next) {
+      if (job->id == number) {
+        state = JOB_PENDING;
+      }
+    }
+    for (size_t i = 0; i < SETTLED_KEEP && state < 0; i++) {
+      if (s->settled_id[i] == number) {
+        state = s->settled_state[i];
+      }
+    }
+  }
+  pthread_mutex_unlock(&s->lock);
+  if (state < 0) {
+    return status(r, 0);
+  }
+  ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "state")};
+  ZxValue values[] = {zx_boolean(1), zx_utf8(r, state_names[state])};
+  return zx_object(r, keys, values, 2);
+}
+
+static ZxValue discard(ZxRuntime *r, Storage *s, const char *ns, const char *prefix) {
+  pthread_mutex_lock(&s->lock);
+  Job **link = &s->head, *last = NULL;
+  while (*link) {
+    Job *job = *link;
+    if (!job->running && !strcmp(job->ns, ns) &&
+        !strncmp(job->name, prefix, strlen(prefix))) {
+      *link = job->next;
+      record(s, job->id, JOB_FAILED);
+      free_job(job);
+    } else {
+      last = job;
+      link = &job->next;
+    }
+  }
+  s->tail = last;
+  pthread_cond_broadcast(&s->changed);
+  pthread_mutex_unlock(&s->lock);
+  return status(r, 1);
+}
+
+static ZxValue handle_request(ZxRuntime *r, Storage *s, ZxValue request, int framed,
+                              ZxValue body) {
   ZxValue op = member(r, request, "op");
   if (framed &&
       (member(r, request, "text").type != ZX_VOID ||
@@ -323,36 +595,52 @@ static ZxValue handle_request(ZxRuntime *r, ZxValue request, int framed, ZxValue
     ZxValue values[] = {zx_boolean(1), zx_boolean(1)};
     return zx_object(r, keys, values, 2);
   }
+  if (equal(op, "status")) {
+    return ticket_status(r, s, member(r, request, "id"));
+  }
   ZxValue ns_value = member(r, request, "namespace"),
           name_value = member(r, request, "name");
-  if (ns_value.type != ZX_STRING || name_value.type != ZX_STRING) {
+  if (ns_value.type != ZX_STRING) {
     return status(r, 0);
   }
-  char *ns = zx_to_utf8(r, ns_value), *name = zx_to_utf8(r, name_value);
+  char *ns = zx_to_utf8(r, ns_value);
   ZxValue result = status(r, 0);
-  if (strlen(ns) == ns_value.heap->length && strlen(name) == name_value.heap->length) {
-    if (equal(op, "read")) {
-      result = read_document(r, ns, name);
-    } else {
-      char *file = path(ns, name);
-      if (file) {
-        result = mutate(r, request, op, file, framed, body);
-        free(file);
+  if (strlen(ns) == ns_value.heap->length && filename(ns)) {
+    if (equal(op, "discard")) {
+      ZxValue prefix = member(r, request, "prefix");
+      char *text = prefix.type == ZX_STRING ? zx_to_utf8(r, prefix) : NULL;
+      if (prefix.type == ZX_VOID || (text && strlen(text) == prefix.heap->length)) {
+        result = discard(r, s, ns, text ? text : "");
       }
+      free(text);
+    } else if (name_value.type == ZX_STRING) {
+      char *name = zx_to_utf8(r, name_value);
+      if (strlen(name) == name_value.heap->length) {
+        if (equal(op, "read")) {
+          result = read_view(r, s, ns, name);
+        } else {
+          char *file = path(ns, name);
+          if (file) {
+            result = enqueue(r, s, request, op, ns, name, file, framed, body);
+            free(file);
+          }
+        }
+      }
+      free(name);
     }
   }
   free(ns);
-  free(name);
   return result;
 }
 
 static ZxValue call(ZxRuntime *r, void *state, ZxValue input) {
-  (void)state;
+  Storage *s = state;
+  release_wake(r, s);
   int framed = storage_is_frame(input);
   ZxValue body;
   ZxValue parsed = storage_parse(r, input, framed, &body);
   ZxValue reply = zx_truth(member(r, parsed, "ok"))
-                      ? handle_request(r, member(r, parsed, "value"), framed, body)
+                      ? handle_request(r, s, member(r, parsed, "value"), framed, body)
                       : status(r, 0);
   body = zx_void();
   if (framed) {
@@ -364,7 +652,58 @@ static ZxValue call(ZxRuntime *r, void *state, ZxValue input) {
   return storage_encode(r, reply, framed, body);
 }
 
+static void dispose(void *state) {
+  Storage *s = state;
+  flush(s);
+  pthread_mutex_lock(&live_lock);
+  for (size_t i = 0; i < STORAGE_LIMIT; i++) {
+    if (live_storage[i] == s) {
+      live_storage[i] = NULL;
+    }
+  }
+  pthread_mutex_unlock(&live_lock);
+  pthread_mutex_lock(&s->lock);
+  s->stopping = 1;
+  pthread_cond_broadcast(&s->changed);
+  pthread_mutex_unlock(&s->lock);
+  if (s->started) {
+    pthread_join(s->thread, NULL);
+  }
+  if (s->wake_fd >= 0) {
+    close(s->wake_fd);
+  }
+  pthread_cond_destroy(&s->changed);
+  pthread_mutex_destroy(&s->lock);
+  free(s);
+}
+
+static void flush_service(void *state) {
+  flush(state);
+}
+
 void zx_storage_prepare(ZxRuntime *r, void *platform) {
   (void)platform;
-  zx_register_service(r, "storage", call, NULL, NULL);
+  Storage *s = calloc(1, sizeof *s);
+  if (!s || pthread_mutex_init(&s->lock, NULL) ||
+      pthread_cond_init(&s->changed, NULL)) {
+    zx_error("cannot start the storage service");
+  }
+  s->wake_fd = -1;
+#ifdef __linux__
+  s->wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
+#endif
+  pthread_mutex_lock(&live_lock);
+  size_t slot = 0;
+  while (slot < STORAGE_LIMIT && live_storage[slot]) {
+    slot++;
+  }
+  if (slot < STORAGE_LIMIT) {
+    live_storage[slot] = s;
+  }
+  if (!flush_registered) {
+    flush_registered = atexit(flush_all) == 0;
+  }
+  pthread_mutex_unlock(&live_lock);
+  zx_register_service(r, "storage", call, s, dispose);
+  zx_register_service_flush(r, "storage", flush_service);
 }

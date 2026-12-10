@@ -35,6 +35,7 @@ export interface DocumentStorage extends ReadableDocuments {
     expected: DocumentVersion
   ) => DocumentWrite | undefined;
   removeIf: (name: string, expected: DocumentVersion) => DocumentWrite | undefined;
+  discard?: (prefix?: string) => boolean;
 }
 
 export interface RemovableDocuments extends DocumentStorage {}

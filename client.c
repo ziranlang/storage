@@ -213,12 +213,12 @@ static ZxValue version(ZxRuntime *r, ZxValue expected, int framed) {
   return zx_void();
 }
 
-enum { READ, WRITE, REMOVE, WRITE_IF, REMOVE_IF, READY, CHECK_FAILED };
+enum { READ, WRITE, REMOVE, WRITE_IF, REMOVE_IF, READY, CHECK_FAILED, DISCARD };
 
 static const char *const client_methods[] = {"read",     "write", "remove", "writeIf",
-                                             "removeIf", "ready", "failed"};
+                                             "removeIf", "ready", "failed", "discard"};
 static const char *const operations[] = {"read",      "write", "remove", "casWrite",
-                                         "casRemove", "ready", "ready"};
+                                         "casRemove", "ready", "ready",  "discard"};
 
 static ZxValue send_change(ZxRuntime *r, ZxValue transport, ZxValue message,
                            int compare, int framed) {
@@ -249,6 +249,14 @@ static ZxValue client_method(ZxRuntime *r, ZxValue self, const ZxValue *args,
   ZxValue transport = captures[1];
   int method = (int)captures[2].number;
   int framed = is_true(captures[3]);
+  if (method == DISCARD) {
+    const char *fields[] = {"op", "namespace", "prefix"};
+    const ZxValue inputs[] = {zx_utf8(r, operations[method]), captures[0],
+                              count ? zx_lua_text(r, args[0]) : zx_void()};
+    ZxValue message = storage_encode(r, object(r, fields, inputs, FIELD_COUNT(fields)),
+                                     framed, zx_void());
+    return zx_boolean(is_true(get(r, invoke(r, transport, message, framed), "ok")));
+  }
   const char *names[] = {"op", "namespace", "name", "text", "expected"};
   ZxValue values[] = {zx_utf8(r, operations[method]), captures[0],
                       count ? zx_lua_text(r, args[0]) : zx_void()};
@@ -290,12 +298,21 @@ static ZxValue account_method(ZxRuntime *r, ZxValue self, const ZxValue *args,
   ZxValue prefix = captures[0];
   int method = (int)captures[2].number;
   if (prefix.type == ZX_VOID) {
+    if (method == DISCARD) {
+      return zx_boolean(0);
+    }
     if (method == READ) {
       return read_result(r, zx_void());
     }
     return method >= READY ? zx_boolean(method == CHECK_FAILED) : zx_void();
   }
   ZxValue callback = get(r, captures[1], client_methods[method]);
+  if (method == DISCARD) {
+    ZxValue suffix = count ? zx_lua_text(r, args[0]) : zx_void();
+    ZxValue scoped =
+        zx_binary(r, 0, prefix, suffix.type == ZX_STRING ? suffix : zx_utf8(r, ""));
+    return callback.type == ZX_VOID ? zx_boolean(0) : zx_call(r, callback, &scoped, 1);
+  }
   if (method >= READY) {
     return zx_call(r, callback, NULL, 0);
   }

@@ -484,6 +484,9 @@ export function prepare(host?: ServiceHost) {
         ? { ok: false }
         : { ok: true, ready: state === "ready" };
     }
+    if (request.op === "discard") {
+      return { ok: !disposed && validName(request.namespace) };
+    }
     if (request.op === "status" && typeof request.id === "string") {
       return status(request.id);
     }

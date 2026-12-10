@@ -27,7 +27,15 @@ returns false. `write` and `remove` accept the change and return a
 handle settles asynchronously. Poll `done()` and `failed()` across frames
 until one is true, and surface success only after `done()`. Browser `done()`
 follows completion of a transaction with the strict durability hint. Native
-`done()` follows the atomic filesystem change and successful sync. A plain
+hosts apply every change on one background thread in submission order, so a
+call returns before its file write. Native `done()` follows the atomic
+filesystem change and successful sync. A plain write or remove is visible to
+reads at once; a read of a document whose conditional change is being applied
+waits for that change. Window close, process exit and Android `onPause` wait
+for the accepted changes to finish. `discard(prefix)` drops accepted changes
+that have not started, optionally only names with that prefix, for example on
+an account switch; their handles report `failed()`. The browser applies each
+change in its own IndexedDB transaction, so it has none to drop. A plain
 write or remove can immediately appear in that browser instance's read view.
 If the transaction fails and no later write is pending, reads show the last
 committed value. While the store opens, `write` and `remove` return a handle
