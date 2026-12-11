@@ -8,6 +8,14 @@
       "libcrypto >= 3.0.0"
     ]
   },
+  "windows": {
+    "sources": [
+      "client.c"
+    ],
+    "packages": [
+      "libcrypto >= 3.0.0"
+    ]
+  },
   "android": {
     "sources": [
       "client.c"

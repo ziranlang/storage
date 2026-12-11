@@ -1,14 +1,20 @@
-/* Atomic UTF-8 documents shared by Linux and Android hosts. */
+/* Atomic UTF-8 documents for native hosts. */
 #include "../host/services.h"
 #include "digest.h"
 #include "wire.h"
 #include <errno.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdint.h>
-#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include "platform/windows/host.h"
+#include <direct.h>
+#include <io.h>
+#else
 #include <sys/file.h>
+#endif
 #include <sys/stat.h>
 #include <unistd.h>
 #ifdef __linux__
@@ -32,27 +38,65 @@ static char *path(const char *ns, const char *name) {
   if (!filename(ns) || !filename(name)) {
     return NULL;
   }
+#ifdef _WIN32
+  if (!_stricmp(name, ".ziran-storage-lock")) {
+    return NULL;
+  }
+  char *windows_base = zx_windows_appdata();
+  const char *base = windows_base, *home = NULL;
+#else
   const char *base = getenv("XDG_DATA_HOME"), *home = getenv("HOME");
+#endif
   if ((!base || !*base) && (!home || !*home)) {
     return NULL;
   }
   size_t length = strlen(base && *base ? base : home) + strlen(ns) + strlen(name) + 40;
   char *result = malloc(length);
   if (!result) {
+#ifdef _WIN32
+    free(windows_base);
+#endif
     return NULL;
   }
   snprintf(result, length,
            base && *base ? "%s/ziran/%s/%s" : "%s/.local/share/ziran/%s/%s",
            base && *base ? base : home, ns, name);
+#ifdef _WIN32
+  free(windows_base);
+#endif
   return result;
 }
+
+static FILE *open_document(const char *path) {
+#ifdef _WIN32
+  FILE *stream = zx_windows_open_regular(path);
+  if (!stream) {
+    DWORD error = GetLastError();
+    errno = error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND ? ENOENT
+                                                                           : EACCES;
+  }
+  return stream;
+#else
+  return fopen(path, "rb");
+#endif
+}
+
+#ifdef _WIN32
+static int locked_directory(char *file, int create);
+#endif
 
 static ZxValue read_document(ZxRuntime *r, const char *ns, const char *name) {
   char *file = path(ns, name), *text = NULL;
   size_t used = 0;
   int ok = 0, missing = 0;
   if (file) {
-    FILE *stream = fopen(file, "rb");
+#ifdef _WIN32
+    /* Keep open provider readers out of the atomic Win32 replacement. */
+    int directory = locked_directory(file, 0);
+    FILE *stream = directory >= 0 ? open_document(file) : NULL;
+#else
+    FILE *stream = open_document(file);
+#endif
     if (!stream) {
       missing = errno == ENOENT;
       ok = missing;
@@ -86,6 +130,11 @@ static ZxValue read_document(ZxRuntime *r, const char *ns, const char *name) {
         ok = 0;
       }
     }
+#ifdef _WIN32
+    if (directory >= 0) {
+      close(directory);
+    }
+#endif
   }
   ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "missing"), zx_utf8(r, "text")};
   ZxValue value = zx_utf8_bytes(r, ok && text ? text : "", ok && text ? used : 0);
@@ -106,15 +155,24 @@ static ZxValue read_document(ZxRuntime *r, const char *ns, const char *name) {
   return result;
 }
 
-// Lock the namespace directory itself so existing document names remain valid.
-// All mutating calls share this lock across processes.
+/* Coordinate namespace access across processes. */
 static int locked_directory(char *file, int create) {
   char *slash = strrchr(file, '/');
   if (create) {
     for (char *p = file + 1; p <= slash; p++) {
       if (*p == '/') {
+#ifdef _WIN32
+        if (p == file + 2 && file[1] == ':') {
+          continue;
+        }
+        *p = 0;
+        WCHAR *wide = zx_windows_wide(file);
+        int result = wide ? _wmkdir(wide) : -1;
+        free(wide);
+#else
         *p = 0;
         int result = mkdir(file, 0700);
+#endif
         *p = '/';
         if (result && errno != EEXIST) {
           return -1;
@@ -123,6 +181,43 @@ static int locked_directory(char *file, int create) {
     }
   }
   *slash = 0;
+#ifdef _WIN32
+  static const char lock_name[] = "/.ziran-storage-lock";
+  size_t length = (size_t)(slash - file);
+  char *path = malloc(length + sizeof lock_name);
+  if (path) {
+    memcpy(path, file, length);
+    memcpy(path + length, lock_name, sizeof lock_name);
+  }
+  *slash = '/';
+  WCHAR *wide = path ? zx_windows_wide(path) : NULL;
+  free(path);
+  HANDLE lock =
+      wide ? CreateFileW(wide, GENERIC_READ | GENERIC_WRITE,
+                         FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS,
+                         FILE_ATTRIBUTE_HIDDEN | FILE_FLAG_OPEN_REPARSE_POINT, NULL)
+           : INVALID_HANDLE_VALUE;
+  DWORD error = GetLastError();
+  free(wide);
+  if (lock == INVALID_HANDLE_VALUE) {
+    errno = error == ERROR_PATH_NOT_FOUND || error == ERROR_FILE_NOT_FOUND ? ENOENT
+                                                                           : EACCES;
+    return -1;
+  }
+  OVERLAPPED region = {0};
+  BY_HANDLE_FILE_INFORMATION info;
+  int fd = GetFileInformationByHandle(lock, &info) &&
+                   !(info.dwFileAttributes &
+                     (FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY)) &&
+                   LockFileEx(lock, LOCKFILE_EXCLUSIVE_LOCK, 0, 1, 0, &region)
+               ? _open_osfhandle((intptr_t)lock, _O_RDWR | _O_BINARY | _O_NOINHERIT)
+               : -1;
+  if (fd < 0) {
+    CloseHandle(lock);
+    errno = EACCES;
+  }
+  return fd;
+#else
   int directory = open(file, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
   *slash = '/';
   if (directory < 0) {
@@ -139,6 +234,7 @@ static int locked_directory(char *file, int create) {
     return -1;
   }
   return directory;
+#endif
 }
 
 static int write_document(const char *file, int directory, const char *text,
@@ -148,6 +244,38 @@ static int write_document(const char *file, int directory, const char *text,
     return 0;
   }
   sprintf(temporary, "%s.XXXXXX", file);
+#ifdef _WIN32
+  (void)directory;
+  WCHAR *wide = zx_windows_wide(temporary), *destination = zx_windows_wide(file);
+  free(temporary);
+  int ok = 0;
+  int fd = wide && destination && !_wmktemp_s(wide, wcslen(wide) + 1)
+               ? _wopen(wide, _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY | _O_NOINHERIT,
+                        _S_IREAD | _S_IWRITE)
+               : -1;
+  if (fd >= 0) {
+    size_t used = 0;
+    while (used < length) {
+      size_t left = length - used;
+      int count = _write(fd, text + used, left > 32768 ? 32768 : (unsigned)left);
+      if (count <= 0) {
+        break;
+      }
+      used += (size_t)count;
+    }
+    int flushed = used == length && !_commit(fd);
+    if (!_close(fd) && flushed) {
+      ok = MoveFileExW(wide, destination,
+                       MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+    }
+    if (!ok) {
+      DeleteFileW(wide);
+    }
+  }
+  free(wide);
+  free(destination);
+  return ok;
+#else
   int ok = 0, fd = mkstemp(temporary);
   if (fd < 0) {
     free(temporary);
@@ -183,13 +311,26 @@ done:
   unlink(temporary);
   free(temporary);
   return ok;
+#endif
 }
 
 static int remove_document(const char *file, int directory) {
+#ifdef _WIN32
+  (void)directory;
+  WCHAR *wide = zx_windows_wide(file);
+  if (!wide) {
+    return 0;
+  }
+  int ok = DeleteFileW(wide);
+  DWORD error = GetLastError();
+  free(wide);
+  return ok || error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+#else
   if (unlink(file)) {
     return errno == ENOENT;
   }
   return fsync(directory) == 0;
+#endif
 }
 
 static int equal(ZxValue value, const char *text) {
@@ -207,7 +348,7 @@ static int equal(ZxValue value, const char *text) {
 // Compare-and-write precondition: 1 matches, 0 mismatch, -1 IO failure.
 static int document_matches(const char *file, int missing, const char *text,
                             size_t length, const char *expected_digest) {
-  FILE *stream = fopen(file, "rb");
+  FILE *stream = open_document(file);
   if (!stream) {
     return errno == ENOENT ? missing : -1;
   }
@@ -335,6 +476,8 @@ static void signal_settled(Storage *s) {
     ssize_t written = write(s->wake_fd, &one, sizeof one);
     (void)written;
   }
+#else
+  (void)s;
 #endif
 }
 

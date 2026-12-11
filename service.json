@@ -16,6 +16,11 @@
       "libcrypto >= 3.0.0"
     ]
   },
+  "windows": {
+    "sources": ["posix.c"],
+    "packages": ["libcrypto >= 3.0.0"],
+    "libraries": ["winpthread"]
+  },
   "web": {
     "sources": [
       "web.c"
