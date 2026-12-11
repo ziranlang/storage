@@ -29,11 +29,8 @@ typedef struct {
   Text key;
   int key_text, namespace_text, name_text;
   int mirror;
-  int overlaid;
-  int overlay_removed;
   int overlay;
-  uint32_t *chain;
-  size_t chain_length, chain_capacity;
+  size_t plain_pending;
   int changed;
 } Doc;
 
@@ -90,6 +87,8 @@ typedef struct {
   size_t buffer_sizes[2];
   uint16_t *request;
   size_t request_capacity, pulled;
+  uint16_t *document_key;
+  size_t document_key_capacity;
   uint16_t *digest;
   size_t digest_capacity;
 } Store;
@@ -262,8 +261,6 @@ static void mirror_delete(Doc *doc) {
 static void overlay_clear(Doc *doc) {
   release(doc->overlay);
   doc->overlay = 0;
-  doc->overlaid = 0;
-  doc->overlay_removed = 0;
 }
 
 static uint64_t id_hash(uint32_t id) {
@@ -405,7 +402,9 @@ static int legacy_key(const uint16_t *units, size_t length, size_t *namespace_st
 
 static Text document_key(Text namespace, Text name) {
   size_t length = 6 + namespace.length + 10 + name.length;
-  Text key = {allocate(length * 2), length};
+  store.document_key = grow(store.document_key, &store.document_key_capacity, length,
+                            sizeof *store.document_key);
+  Text key = {store.document_key, length};
   size_t at = 0;
   for (const char *p = "ziran:"; *p; p++) {
     key.units[at++] = (unsigned char)*p;
@@ -465,22 +464,16 @@ static int ascii_text(const char *text) {
   return zx_web_text_new(units, length);
 }
 
-static int constant(int code, const Out *out) {
-  if (!constants[code]) {
-    constants[code] = zx_web_text_new(out->units, out->length);
-  }
-  return constants[code];
-}
-
-static ptrdiff_t reply(Reply value, int framed, const uint16_t **result) {
-  Out out = reply_out;
-  out.length = 0;
-  int text = value.has_text ? value.text : 0;
+static int reply_header(Reply value, int framed, int text) {
   int code = framed | value.ok << 1 | value.has_ready << 2 | value.ready << 3 |
              value.has_pending << 4 | value.has_missing << 5 | value.missing << 6 |
              value.has_text << 7 | value.has_state << 8 | value.state << 9 |
              (text != 0) << 11;
-  size_t count = 0;
+  if (constants[code]) {
+    return constants[code];
+  }
+  Out out = reply_out;
+  out.length = 0;
   if (framed) {
     out_ascii(&out, magic);
   }
@@ -496,21 +489,26 @@ static ptrdiff_t reply(Reply value, int framed, const uint16_t **result) {
   }
   if (value.has_text && !framed) {
     out_ascii(&out, text ? ",\"text\":" : ",\"text\":\"\"");
-    if (text) {
-      if (!close_brace) {
-        uint16_t brace = '}';
-        close_brace = zx_web_text_new(&brace, 1);
-      }
-      parts[0] = constant(code, &out);
-      parts[1] = 0;
-      parts[2] = text;
-      parts[3] = 1;
-      parts[4] = close_brace;
-      parts[5] = 0;
-      count = 3;
-    }
   }
-  if (!count && value.has_id) {
+  if (value.has_state) {
+    out_ascii(&out, ",\"state\":\"");
+    out_ascii(&out, flight_states[value.state]);
+    out_unit(&out, '"');
+  }
+  if (framed || !text) {
+    out_unit(&out, '}');
+  }
+  if (framed) {
+    out_unit(&out, '\n');
+  }
+  reply_out = out;
+  constants[code] = zx_web_text_new(out.units, out.length);
+  return constants[code];
+}
+
+static ptrdiff_t reply(Reply value, int framed) {
+  size_t count = 1;
+  if (value.has_id) {
     if (!id_prefix[framed]) {
       id_prefix[framed] = ascii_text(framed ? "ZXStorage2\n{\"ok\":true,\"id\":\"W"
                                             : "{\"ok\":true,\"id\":\"W");
@@ -523,35 +521,26 @@ static ptrdiff_t reply(Reply value, int framed, const uint16_t **result) {
     parts[4] = id_suffix[framed];
     parts[5] = 0;
     count = 3;
-  }
-  if (!count) {
-    if (value.has_state) {
-      out_ascii(&out, ",\"state\":\"");
-      out_ascii(&out, flight_states[value.state]);
-      out_unit(&out, '"');
-    }
-    out_unit(&out, '}');
-    if (framed) {
-      out_unit(&out, '\n');
-    }
-    {
-      parts[0] = constant(code, &out);
-      parts[1] = 0;
-      count = 1;
-      if (framed && text) {
-        parts[2] = text;
-        parts[3] = 0;
-        count = 2;
+  } else {
+    int text = value.has_text ? value.text : 0;
+    parts[0] = reply_header(value, framed, text);
+    parts[1] = 0;
+    if (text) {
+      parts[2] = text;
+      parts[3] = !framed;
+      count = 2;
+      if (!framed) {
+        if (!close_brace) {
+          close_brace = ascii_text("}");
+        }
+        parts[4] = close_brace;
+        parts[5] = 0;
+        count = 3;
       }
     }
   }
-  reply_out = out;
-  *result = out.units;
-  if (count) {
-    zx_web_reply_texts(parts, count);
-    return 0;
-  }
-  return (ptrdiff_t)out.length;
+  zx_web_reply_texts(parts, count);
+  return 0;
 }
 
 static Reply refused(void) {
@@ -841,22 +830,10 @@ static void settle(uint32_t id, int outcome) {
   release(flight->expected);
   flight->expected = 0;
   remember_settled(id);
-  if (cas) {
-    return;
+  // The latest plain change stays visible until every plain flight settles.
+  if (!cas && --doc->plain_pending == 0) {
+    overlay_clear(doc);
   }
-  size_t at = 0;
-  while (at < doc->chain_length && doc->chain[at] != id) {
-    at++;
-  }
-  if (at < doc->chain_length) {
-    memmove(doc->chain + at, doc->chain + at + 1,
-            (doc->chain_length - at - 1) * sizeof *doc->chain);
-    doc->chain_length--;
-  }
-  if (doc->chain_length) {
-    return;
-  }
-  overlay_clear(doc);
 }
 
 static Reply accept(Text namespace, Text name, int text, int removes, int cas,
@@ -878,7 +855,6 @@ static Reply accept(Text namespace, Text name, int text, int removes, int cas,
   }
   Text key = document_key(namespace, name);
   Doc *doc = doc_get(key.units, key.length);
-  text_free(&key);
   if (!doc->key_text) {
     doc->key_text = zx_web_text_new(doc->key.units, doc->key.length);
     doc->namespace_text = zx_web_text_new(namespace.units, namespace.length);
@@ -887,12 +863,8 @@ static Reply accept(Text namespace, Text name, int text, int removes, int cas,
   uint32_t id = ++store.next;
   if (!cas) {
     release(doc->overlay);
-    doc->overlaid = 1;
-    doc->overlay_removed = removes;
     doc->overlay = removes ? 0 : zx_web_text_copy(text);
-    doc->chain = grow(doc->chain, &doc->chain_capacity, doc->chain_length + 1,
-                      sizeof *doc->chain);
-    doc->chain[doc->chain_length++] = id;
+    doc->plain_pending++;
   }
   Flight *flight = calloc(1, sizeof *flight);
   if (!flight) {
@@ -962,16 +934,14 @@ EMSCRIPTEN_KEEPALIVE int zx_storage_web_compare(int id, int current) {
 
 EMSCRIPTEN_KEEPALIVE void zx_storage_web_settled(int id, int completed) {
   Flight *flight = flight_find((uint32_t)id);
-  Text key =
-      flight ? text_copy(flight->doc->key.units, flight->doc->key.length) : (Text){0};
   if (completed) {
+    Text key = flight ? flight->doc->key : (Text){0};
     settle((uint32_t)id, DONE);
     finish_mutation(&key, 1);
   } else {
     settle((uint32_t)id, flight && flight->conflict ? CONFLICT : FAILED_FLIGHT);
     finish_mutation(NULL, 0);
   }
-  text_free(&key);
 }
 
 static Reply read_document(Text namespace, Text name) {
@@ -983,10 +953,9 @@ static Reply read_document(Text namespace, Text name) {
   }
   Text key = document_key(namespace, name);
   Doc *doc = doc_find(key.units, key.length);
-  text_free(&key);
   Reply found = {.ok = 1, .has_missing = 1, .has_text = 1};
-  if (doc && doc->overlaid) {
-    found.missing = doc->overlay_removed;
+  if (doc && doc->plain_pending) {
+    found.missing = !doc->overlay;
     found.text = doc->overlay;
     return found;
   }
@@ -1541,16 +1510,17 @@ static Reply dispatch(size_t length, int framed) {
 
 static ptrdiff_t call(void *state, ptrdiff_t length, const uint16_t **result) {
   (void)state;
+  (void)result;
   store.pulled = 0;
   if (length < 0) {
-    return reply(refused(), 0, result);
+    return reply(refused(), 0);
   }
   size_t n = (size_t)length;
   store.request =
       grow(store.request, &store.request_capacity, n ? n : 1, sizeof *store.request);
   pull(n < FIRST_PULL ? n : FIRST_PULL);
   int framed = starts_with(store.request, store.pulled, magic);
-  return reply(dispatch(n, framed), framed, result);
+  return reply(dispatch(n, framed), framed);
 }
 
 static void dispose(void *state) {
