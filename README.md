@@ -5,6 +5,12 @@
 Importing only storage interfaces does not select a provider. The execution
 core has no document hooks or filesystem implementation.
 
+The document protocol, write tickets and account names compile from C99 into
+ZX. The `client` and `accounts` entries run on the ZX engine alone. For
+`documents` the host supplies persistence and the digest of the stored bytes
+used by conditional writes. Native stores compare UTF-8 bytes and IndexedDB
+compares UTF-16 code units, including unpaired surrogates.
+
 Native and Android providers keep the existing document paths under
 `$XDG_DATA_HOME/ziran/<namespace>/`, or `$HOME/.local/share/ziran/<namespace>/`.
 Android's host supplies its private data directory. The browser provider keeps

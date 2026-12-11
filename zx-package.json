@@ -17,7 +17,8 @@
     }
   },
   "dependencies": {
-    "ziran/host": "769588508ceb7348a469175133ec5fc1bda74b0a"
+    "ziran/text": "726cfd92f015fd47efad7687785cb2ea6ff74f71",
+    "ziran/host": "e57f8eab328a2a61b244deef35ed7f96610405d7"
   },
   "hosts": {
     "native": "native.json",
@@ -25,6 +26,7 @@
     "include": [
       "posix.c",
       "wire.h",
+      "protocol.h",
       "digest.h"
     ]
   },

@@ -1,4 +1,4 @@
-import { native } from "ziran";
+import { zx_storage_client } from "./client.c";
 
 // One accepted change. Providers accept the request and settle its durability
 // asynchronously; done() reports the change durably committed and failed()
@@ -40,7 +40,7 @@ export interface DocumentStorage extends ReadableDocuments {
 
 export interface RemovableDocuments extends DocumentStorage {}
 
-export const documentClient = native("storage.documentClient") as (
+export const documentClient = zx_storage_client as (
   namespace: string,
   transport: (request: string) => string | undefined
 ) => RemovableDocuments;
