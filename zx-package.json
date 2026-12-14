@@ -1,6 +1,7 @@
 {
   "format": 1,
   "name": "ziran/storage",
+  "license": "BSD-3-Clause",
   "description": "Read and write an app's documents.",
   "entries": {
     "accounts": {
@@ -31,6 +32,7 @@
     ]
   },
   "assets": [
+    "LICENSE",
     "audit/README.md",
     "audit/report.json"
   ]
