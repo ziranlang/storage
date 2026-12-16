@@ -1,5 +1,5 @@
 #include "client.h"
-#include "../../src/zx/sha256.h"
+#include <ziran_sha256.h>
 
 static zx_value account_method(zx_value capture, zx_value args) {
   zx_value scope = get(capture, "scope");
