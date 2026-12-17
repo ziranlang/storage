@@ -1,8 +1,10 @@
 /* Atomic UTF-8 documents for native hosts. */
+#include "../bytes/ziran_bytes.h"
 #include "../host/services.h"
 #include "digest.h"
 #include "wire.h"
 #include <errno.h>
+#include <math.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -776,6 +778,97 @@ static ZxValue handle_request(ZxRuntime *r, Storage *s, ZxValue request, int fra
   return result;
 }
 
+static ZxValue byte_document(ZxRuntime *r, ZxValue found) {
+  if (!zx_truth(member(r, found, "ok"))) {
+    return status(r, 0);
+  }
+  int missing = zx_truth(member(r, found, "missing"));
+  ZxValue text = member(r, found, "text");
+  ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "missing"), zx_utf8(r, "bytes")};
+  ZxValue values[] = {zx_boolean(1), zx_boolean(missing), zx_void()};
+  if (missing) {
+    values[2] = zx_array(r, NULL, 0);
+  } else if (text.type == ZX_STRING && text.heap->length % 2 == 0) {
+    size_t count = text.heap->length / 2;
+    unsigned char *bytes = malloc(count ? count : 1);
+    ZxValue *items = malloc((count ? count : 1) * sizeof *items);
+    if (!bytes || !items) {
+      zx_error("out of memory");
+    }
+    if (zx_hex_decode(text.heap->text, bytes, count)) {
+      for (size_t i = 0; i < count; i++) {
+        items[i] = zx_number(bytes[i]);
+      }
+      values[2] = zx_array(r, items, count);
+    }
+    free(items);
+    free(bytes);
+  }
+  return zx_object(r, keys, values, 3);
+}
+
+static ZxValue hex_document(ZxRuntime *r, ZxValue bytes) {
+  if (bytes.type != ZX_ARRAY || bytes.heap->length > (SIZE_MAX - 1) / 2) {
+    return zx_void();
+  }
+  size_t count = bytes.heap->length;
+  unsigned char *raw = malloc(count ? count : 1);
+  char *text = malloc(count * 2 + 1);
+  if (!raw || !text) {
+    zx_error("out of memory");
+  }
+  ZxValue result = zx_void();
+  size_t i = 0;
+  for (; i < count; i++) {
+    ZxValue item = bytes.heap->items[i];
+    if (item.type != ZX_NUMBER || !(item.number >= 0 && item.number <= 255) ||
+        floor(item.number) != item.number) {
+      break;
+    }
+    raw[i] = (unsigned char)item.number;
+  }
+  if (i == count) {
+    zx_hex_encode(raw, text, count);
+    result = zx_utf8_bytes(r, text, count * 2);
+  }
+  free(text);
+  free(raw);
+  return result;
+}
+
+static ZxValue call_values(ZxRuntime *r, void *state, ZxValue request) {
+  Storage *s = state;
+  release_wake(r, s);
+  ZxValue op = member(r, request, "op");
+  int reading = equal(op, "readBytes");
+  ZxValue ns_value = member(r, request, "namespace"),
+          name_value = member(r, request, "name");
+  if ((!reading && !equal(op, "writeBytes")) || ns_value.type != ZX_STRING ||
+      name_value.type != ZX_STRING) {
+    return status(r, 0);
+  }
+  char *ns = zx_to_utf8(r, ns_value), *name = zx_to_utf8(r, name_value);
+  ZxValue result = status(r, 0);
+  if (strlen(ns) == ns_value.heap->length && filename(ns) &&
+      strlen(name) == name_value.heap->length) {
+    if (reading) {
+      result = byte_document(r, read_view(r, s, ns, name));
+    } else {
+      ZxValue text = hex_document(r, member(r, request, "bytes"));
+      char *file = text.type == ZX_STRING ? path(ns, name) : NULL;
+      if (file) {
+        ZxValue key = zx_utf8(r, "text");
+        result = enqueue(r, s, zx_object(r, &key, &text, 1), zx_utf8(r, "write"), ns,
+                         name, file, 0, zx_void());
+        free(file);
+      }
+    }
+  }
+  free(name);
+  free(ns);
+  return result;
+}
+
 static ZxValue call(ZxRuntime *r, void *state, ZxValue input) {
   Storage *s = state;
   release_wake(r, s);
@@ -849,4 +942,5 @@ void zx_storage_prepare(ZxRuntime *r, void *platform) {
   pthread_mutex_unlock(&live_lock);
   zx_register_service(r, "storage", call, s, dispose);
   zx_register_service_flush(r, "storage", flush_service);
+  zx_register_value_service(r, "storage", call_values, s, NULL);
 }

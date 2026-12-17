@@ -1,3 +1,4 @@
+#include "../bytes/ziran_bytes.h"
 #include "platform/web/service.h"
 #include "zx/runtime.h"
 #include "zx/sha256.h"
@@ -1550,10 +1551,134 @@ static void dispose(void *state) {
   }
 }
 
+static ZxValue value_member(ZxRuntime *r, ZxValue value, const char *name) {
+  return value.type == ZX_OBJECT ? zx_get(r, value, zx_utf8(r, name)) : zx_void();
+}
+
+static int value_name(ZxValue value, Text *text) {
+  if (value.type != ZX_STRING || !valid_name(value.heap->text, value.heap->length)) {
+    return 0;
+  }
+  *text = (Text){(uint16_t *)value.heap->text, value.heap->length};
+  return 1;
+}
+
+static ZxValue value_reply(ZxRuntime *r, Reply value) {
+  ZxValue keys[3], values[3];
+  size_t count = 0;
+  keys[count] = zx_utf8(r, "ok");
+  values[count++] = zx_boolean(value.ok);
+  if (value.has_pending) {
+    keys[count] = zx_utf8(r, "pending");
+    values[count++] = zx_boolean(1);
+  }
+  if (value.has_id) {
+    char id[16];
+    snprintf(id, sizeof id, "W%u", (unsigned)value.id);
+    keys[count] = zx_utf8(r, "id");
+    values[count++] = zx_utf8(r, id);
+  }
+  return zx_object(r, keys, values, count);
+}
+
+static ZxValue read_bytes(ZxRuntime *r, Text namespace, Text name) {
+  Reply found = read_document(namespace, name);
+  if (!found.ok) {
+    return value_reply(r, found);
+  }
+  ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "missing"), zx_utf8(r, "bytes")};
+  ZxValue values[] = {zx_boolean(1), zx_boolean(found.missing), zx_void()};
+  if (found.missing) {
+    values[2] = zx_array(r, NULL, 0);
+    return zx_object(r, keys, values, 3);
+  }
+  size_t length = zx_web_text_length(found.text);
+  if (length % 2 == 0) {
+    size_t count = length / 2;
+    uint16_t *units = malloc((length ? length : 1) * sizeof *units);
+    unsigned char *bytes = malloc(count ? count : 1);
+    ZxValue *items = malloc((count ? count : 1) * sizeof *items);
+    if (!units || !bytes || !items) {
+      abort();
+    }
+    zx_web_text_units(found.text, units);
+    if (zx_hex_decode(units, bytes, count)) {
+      for (size_t i = 0; i < count; i++) {
+        items[i] = zx_number(bytes[i]);
+      }
+      values[2] = zx_array(r, items, count);
+    }
+    free(items);
+    free(bytes);
+    free(units);
+  }
+  return zx_object(r, keys, values, 3);
+}
+
+static int hex_text(ZxValue bytes) {
+  if (bytes.type != ZX_ARRAY || bytes.heap->length > SIZE_MAX / 4) {
+    return 0;
+  }
+  size_t count = bytes.heap->length;
+  uint16_t *units = malloc((count ? count : 1) * 2 * sizeof *units);
+  if (!units) {
+    abort();
+  }
+  for (size_t i = 0; i < count; i++) {
+    ZxValue item = bytes.heap->items[i];
+    if (item.type != ZX_NUMBER || !(item.number >= 0 && item.number <= 255) ||
+        (double)(unsigned)item.number != item.number) {
+      free(units);
+      return 0;
+    }
+    char digits[2];
+    zx_hex_encode_byte((unsigned)item.number, digits);
+    units[2 * i] = (unsigned char)digits[0];
+    units[2 * i + 1] = (unsigned char)digits[1];
+  }
+  int text = zx_web_text_new(units, count * 2);
+  free(units);
+  return text;
+}
+
+static int op_is(ZxValue op, const char *name) {
+  size_t length = strlen(name);
+  if (op.type != ZX_STRING || op.heap->length != length) {
+    return 0;
+  }
+  for (size_t i = 0; i < length; i++) {
+    if (op.heap->text[i] != (unsigned char)name[i]) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+static ZxValue call_values(ZxRuntime *r, void *state, ZxValue request) {
+  (void)state;
+  ZxValue op = value_member(r, request, "op");
+  Text namespace, name;
+  if (store.disposed ||
+      !value_name(value_member(r, request, "namespace"), &namespace) ||
+      !value_name(value_member(r, request, "name"), &name)) {
+    return value_reply(r, refused());
+  }
+  if (op_is(op, "readBytes")) {
+    return read_bytes(r, namespace, name);
+  }
+  if (op_is(op, "writeBytes")) {
+    int text = hex_text(value_member(r, request, "bytes"));
+    return value_reply(r, text ? accept(namespace, name, text, 0, 0, 0, 0, NULL)
+                               : refused());
+  }
+  return value_reply(r, refused());
+}
+
 void zx_storage_web_register(ZxRuntime *r, void *host) {
   (void)r;
   (void)host;
   zx_web_register_service("storage", call, dispose, &store);
+  zx_web_register_value_service("storage", call_values, &store, NULL);
   if (!zx_storage_adapter_open()) {
     fail();
   }

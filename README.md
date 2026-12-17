@@ -5,6 +5,12 @@
 Importing only storage interfaces does not select a provider. The execution
 core has no document hooks or filesystem implementation.
 
+`readBytes(name)` and `writeBytes(name, bytes)` store byte arrays in the same
+documents. The provider converts them natively and keeps the lowercase
+hexadecimal text format, so existing hex documents read back as bytes. Byte
+writes return the same durable write handle. A document that is not
+hexadecimal text reads with no `bytes`.
+
 The document protocol, write tickets and account names compile from C99 into
 ZX. The `client` and `accounts` entries run on the ZX engine alone. For
 `documents` the host supplies persistence and the digest of the stored bytes

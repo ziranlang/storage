@@ -240,14 +240,63 @@ static zx_value client_method(zx_value capture, zx_value args) {
   return send_change(transport, message, compare, framed);
 }
 
-zx_value zx_storage_local(zx_value name, zx_value transport, zx_value digest) {
+static zx_value storage_scope(zx_value name, zx_value transport, zx_value digest) {
   zx_value scope = zxv_object();
   set(scope, "namespace", name);
   set(scope, "transport", transport);
   set(scope, "digest", digest);
-  return make_client(client_method, scope);
+  return scope;
+}
+
+static zx_value read_bytes(zx_value scope, zx_value args) {
+  zx_value request = zxv_object();
+  set(request, "op", zxv_string("readBytes"));
+  set(request, "namespace", get(scope, "namespace"));
+  set(request, "name", zxv_get(args, zxv_number(0)));
+  zx_value reply = zxv_call1(zxv_value_service("storage"), request);
+  zx_value missing = get(reply, "missing");
+  zx_value bytes = get(reply, "bytes");
+  int ok = is_true(get(reply, "ok")) &&
+           (is_true(missing) || zxv_equal(missing, zxv_boolean(0))) &&
+           (zxv_is_array(bytes) || zxv_equal(bytes, zxv_undefined()));
+  zx_value result = zxv_object();
+  set(result, "ok", zxv_boolean(ok));
+  set(result, "missing", ok ? missing : zxv_boolean(0));
+  set(result, "bytes", ok ? bytes : zxv_undefined());
+  return result;
+}
+
+static zx_value write_bytes(zx_value scope, zx_value args) {
+  zx_value bytes = zxv_get(args, zxv_number(1));
+  if (!zxv_is_array(bytes)) {
+    return zxv_undefined();
+  }
+  zx_value request = zxv_object();
+  set(request, "op", zxv_string("writeBytes"));
+  set(request, "namespace", get(scope, "namespace"));
+  set(request, "name", zxv_get(args, zxv_number(0)));
+  set(request, "bytes", bytes);
+  zx_value reply = zxv_call1(zxv_value_service("storage"), request);
+  if (!is_true(get(reply, "ok"))) {
+    return zxv_undefined();
+  }
+  zx_value state = zxv_object();
+  set(state, "transport", get(scope, "transport"));
+  set(state, "status", zxv_number(PENDING));
+  set(state, "framed", zxv_boolean(!zxv_equal(get(scope, "digest"), zxv_undefined())));
+  set(state, "retry", zxv_boolean(0));
+  accept(state, reply, 0);
+  return write_handle(state);
+}
+
+zx_value zx_storage_local(zx_value name, zx_value transport, zx_value digest) {
+  zx_value scope = storage_scope(name, transport, digest);
+  zx_value client = make_client(client_method, scope);
+  set(client, "readBytes", zxv_bind(read_bytes, scope));
+  set(client, "writeBytes", zxv_bind(write_bytes, scope));
+  return client;
 }
 
 zx_value zx_storage_client(zx_value name, zx_value transport) {
-  return zx_storage_local(name, transport, zxv_undefined());
+  return make_client(client_method, storage_scope(name, transport, zxv_undefined()));
 }

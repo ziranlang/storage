@@ -40,6 +40,11 @@ export interface DocumentStorage extends ReadableDocuments {
 
 export interface RemovableDocuments extends DocumentStorage {}
 
+export interface ByteDocuments extends RemovableDocuments {
+  readBytes: (name: string) => { ok: boolean; missing: boolean; bytes?: number[] };
+  writeBytes: (name: string, bytes: number[]) => DocumentWrite | undefined;
+}
+
 export const documentClient = zx_storage_client as (
   namespace: string,
   transport: (request: string) => string | undefined
