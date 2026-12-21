@@ -2,8 +2,9 @@
 #define ZX_STORAGE_WIRE_H
 
 #include "zx/heap.h"
-#include "zx/json.h"
+#include "../json/host.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "protocol.h"
@@ -20,31 +21,62 @@ static inline int storage_is_frame(ZxValue value) {
   return 1;
 }
 
-static inline ZxValue storage_parse(ZxRuntime *r, ZxValue input, int framed,
-                                    ZxValue *body) {
+/* Reads a request: a JSON document, or a frame whose JSON header line is
+ * followed by the text body. A malformed request reads as an error. */
+static inline ZiranJsonHostResult storage_parse(ZxRuntime *r, ZxValue input, int framed,
+                                                ZxValue *body) {
+  ZiranJsonHostResult missing = {zx_void(), "storage request", 0};
   *body = zx_void();
   if (input.type != ZX_STRING) {
-    return zx_void();
+    return missing;
   }
   if (!framed) {
-    return zx_json_parse(r, input, 1);
+    return ziran_json_host_read(r, input);
   }
   size_t start = sizeof STORAGE_MAGIC - 1;
   const uint16_t *units = input.heap->text;
   for (size_t i = start; i < input.heap->length; i++) {
     if (units[i] == '\n') {
       ZxValue header = zx_string(r, units + start, i - start);
-      ZxValue parsed = zx_json_parse(r, header, 1);
       *body = zx_string(r, units + i + 1, input.heap->length - i - 1);
-      return parsed;
+      return ziran_json_host_read(r, header);
     }
   }
-  return zx_void();
+  return missing;
+}
+
+/* The header of a framed reply: every member of REPLY but its text, which
+ * travels as the frame body. */
+static inline ZxValue storage_header(ZxRuntime *r, ZxValue reply) {
+  size_t count = reply.heap->length, kept = 0;
+  ZxValue *keys = malloc((count ? count : 1) * sizeof *keys);
+  ZxValue *values = malloc((count ? count : 1) * sizeof *values);
+  if (!keys || !values) {
+    zx_error("storage: not enough memory for a reply header");
+  }
+  for (size_t i = 0; i < count; i++) {
+    ZxValue key = reply.heap->keys[i];
+    if (key.type == ZX_STRING && key.heap->length == 4 && key.heap->text[0] == 't' &&
+        key.heap->text[1] == 'e' && key.heap->text[2] == 'x' &&
+        key.heap->text[3] == 't') {
+      continue;
+    }
+    keys[kept] = key;
+    values[kept++] = reply.heap->items[i];
+  }
+  ZxValue header = zx_object(r, keys, values, kept);
+  free(keys);
+  free(values);
+  return header;
 }
 
 static inline ZxValue storage_encode(ZxRuntime *r, ZxValue header, int framed,
                                      ZxValue body) {
-  ZxValue json = zx_json_stringify(r, header);
+  ZiranJsonHostResult written = ziran_json_host_write(r, header);
+  if (written.error) {
+    zx_error("storage JSON data: %s", written.error);
+  }
+  ZxValue json = written.value;
   if (!framed) {
     return json;
   }

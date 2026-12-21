@@ -874,15 +874,14 @@ static ZxValue call(ZxRuntime *r, void *state, ZxValue input) {
   release_wake(r, s);
   int framed = storage_is_frame(input);
   ZxValue body;
-  ZxValue parsed = storage_parse(r, input, framed, &body);
-  ZxValue reply = zx_truth(member(r, parsed, "ok"))
-                      ? handle_request(r, s, member(r, parsed, "value"), framed, body)
-                      : status(r, 0);
+  ZiranJsonHostResult parsed = storage_parse(r, input, framed, &body);
+  ZxValue reply =
+      parsed.error ? status(r, 0) : handle_request(r, s, parsed.value, framed, body);
   body = zx_void();
   if (framed) {
     body = member(r, reply, "text");
     if (body.type == ZX_STRING) {
-      zx_set(r, reply, zx_utf8(r, "text"), zx_void());
+      reply = storage_header(r, reply);
     }
   }
   return storage_encode(r, reply, framed, body);
