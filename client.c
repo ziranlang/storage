@@ -248,6 +248,20 @@ static zx_value storage_scope(zx_value name, zx_value transport, zx_value digest
   return scope;
 }
 
+/* One text for the state of several documents, without reading them. */
+static zx_value documents_version(zx_value scope, zx_value args) {
+  zx_value digest = get(scope, "digest");
+  int framed = !zxv_equal(digest, zxv_undefined());
+  zx_value request = zxv_object();
+  set(request, "op", zxv_string("version"));
+  set(request, "namespace", get(scope, "namespace"));
+  set(request, "names", zxv_get(args, zxv_number(0)));
+  zx_value reply =
+      invoke(get(scope, "transport"), encode(request, framed, zxv_undefined()), framed);
+  zx_value id = get(reply, "id");
+  return is_true(get(reply, "ok")) && zxv_is_string(id) ? id : zxv_undefined();
+}
+
 static zx_value read_bytes(zx_value scope, zx_value args) {
   zx_value request = zxv_object();
   set(request, "op", zxv_string("readBytes"));
@@ -292,6 +306,7 @@ static zx_value write_bytes(zx_value scope, zx_value args) {
 zx_value zx_storage_local(zx_value name, zx_value transport, zx_value digest) {
   zx_value scope = storage_scope(name, transport, digest);
   zx_value client = make_client(client_method, scope);
+  set(client, "version", zxv_bind(documents_version, scope));
   set(client, "readBytes", zxv_bind(read_bytes, scope));
   set(client, "writeBytes", zxv_bind(write_bytes, scope));
   return client;

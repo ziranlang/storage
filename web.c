@@ -69,6 +69,8 @@ typedef struct {
 typedef struct {
   int state, disposed, database, refreshing, pending;
   uint32_t next;
+  /* Counts changes to the read view, from this page or another. */
+  uint32_t version;
   Table docs;
   Flights flights;
   uint32_t settled[SETTLED_KEEP];
@@ -247,6 +249,7 @@ static void release(int text) {
 }
 
 static void mirror_set(Doc *doc, int text) {
+  store.version++;
   release(doc->mirror);
   doc->mirror = store.disposed ? 0 : text;
   if (store.disposed) {
@@ -255,11 +258,13 @@ static void mirror_set(Doc *doc, int text) {
 }
 
 static void mirror_delete(Doc *doc) {
+  store.version++;
   release(doc->mirror);
   doc->mirror = 0;
 }
 
 static void overlay_clear(Doc *doc) {
+  store.version++;
   release(doc->overlay);
   doc->overlay = 0;
 }
@@ -866,6 +871,7 @@ static Reply accept(Text namespace, Text name, int text, int removes, int cas,
     release(doc->overlay);
     doc->overlay = removes ? 0 : zx_web_text_copy(text);
     doc->plain_pending++;
+    store.version++;
   }
   Flight *flight = calloc(1, sizeof *flight);
   if (!flight) {
@@ -1447,6 +1453,12 @@ static Reply dispatch(size_t length, int framed) {
   }
   if (field_is(request.op, "discard")) {
     return (Reply){.ok = !store.disposed && field_valid(request.namespace)};
+  }
+  /* The names don't matter here: the count covers every document. */
+  if (field_is(request.op, "version")) {
+    return store.state == READY && field_valid(request.namespace)
+               ? (Reply){.ok = 1, .has_id = 1, .id = store.version}
+               : refused();
   }
   if (field_is(request.op, "status") && request.id.type == J_STRING) {
     return status_of(request.id);

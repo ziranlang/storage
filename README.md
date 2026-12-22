@@ -72,6 +72,11 @@ comparison and mutation and is shared by all current provider writers.
 Each browser instance keeps a synchronous read view. Reopening the store or
 retrying after a compare conflict refreshes the relevant durable value.
 
+`version(names)` returns a text that differs after any of up to eight documents
+changed, in this process or another one. It reads no document, so code that
+follows outside changes compares it first and reads only when it differs. Take
+it before the reads. Undefined means unknown: read the documents.
+
 `ready()` reports a usable store. `failed()` reports a provider that is
 permanently unavailable (no host provider, IndexedDB unavailable or disposed);
 callers distinguish that from the still-opening state. These operations do

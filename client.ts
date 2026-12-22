@@ -36,6 +36,10 @@ export interface DocumentStorage extends ReadableDocuments {
   ) => DocumentWrite | undefined;
   removeIf: (name: string, expected: DocumentVersion) => DocumentWrite | undefined;
   discard?: (prefix?: string) => boolean;
+  // A text that differs after any of these documents changed, here or in
+  // another process. It reads no document, so a poll can skip its reads while
+  // it stays equal. Undefined means unknown: read the documents.
+  version?: (names: string[]) => string | undefined;
 }
 
 export interface RemovableDocuments extends DocumentStorage {}

@@ -674,6 +674,87 @@ static ZxValue read_view(ZxRuntime *r, Storage *s, const char *ns, const char *n
   return read_document(r, ns, name);
 }
 
+/* Every change replaces the file, so its identity, size and times name the state.
+   Returns 0 when the state is unknown. */
+static int file_version(const char *file, char *out, size_t size) {
+#ifdef _WIN32
+  WCHAR *wide = zx_windows_wide(file);
+  WIN32_FILE_ATTRIBUTE_DATA info;
+  int found = wide && GetFileAttributesExW(wide, GetFileExInfoStandard, &info);
+  DWORD error = wide ? GetLastError() : ERROR_NOT_ENOUGH_MEMORY;
+  free(wide);
+  if (!found) {
+    snprintf(out, size, "-");
+    return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+  }
+  snprintf(out, size, "%lx.%lx.%lx.%lx", info.nFileSizeHigh, info.nFileSizeLow,
+           info.ftLastWriteTime.dwHighDateTime, info.ftLastWriteTime.dwLowDateTime);
+#else
+  struct stat info;
+  if (stat(file, &info)) {
+    snprintf(out, size, "-");
+    return errno == ENOENT;
+  }
+  snprintf(out, size, "%llx.%llx.%llx.%lx.%llx.%lx", (unsigned long long)info.st_ino,
+           (unsigned long long)info.st_size, (unsigned long long)info.st_mtim.tv_sec,
+           (unsigned long)info.st_mtim.tv_nsec, (unsigned long long)info.st_ctim.tv_sec,
+           (unsigned long)info.st_ctim.tv_nsec);
+#endif
+  return 1;
+}
+
+/* The state a read of NAME would show: this process's pending change, or the file. */
+static int document_version(Storage *s, const char *ns, const char *name, char *out,
+                            size_t size) {
+  char *file = path(ns, name);
+  if (!file) {
+    return 0;
+  }
+  uint64_t pending = 0;
+  pthread_mutex_lock(&s->lock);
+  for (const Job *job = s->head; job; job = job->next) {
+    if (!strcmp(job->file, file) &&
+        (job->kind == JOB_WRITE || job->kind == JOB_REMOVE)) {
+      pending = job->id;
+    }
+  }
+  pthread_mutex_unlock(&s->lock);
+  int known = 1;
+  if (pending) {
+    snprintf(out, size, "W%llu", (unsigned long long)pending);
+  } else {
+    known = file_version(file, out, size);
+  }
+  free(file);
+  return known;
+}
+
+static ZxValue documents_version(ZxRuntime *r, Storage *s, const char *ns,
+                                 ZxValue names) {
+  enum { COUNT = 8, LENGTH = 128 };
+
+  if (names.type != ZX_ARRAY || !names.heap->length || names.heap->length > COUNT) {
+    return status(r, 0);
+  }
+  char text[COUNT * LENGTH];
+  size_t used = 0;
+  for (size_t i = 0; i < names.heap->length; i++) {
+    ZxValue item = names.heap->items[i];
+    char *name = item.type == ZX_STRING ? zx_to_utf8(r, item) : NULL;
+    char one[LENGTH - 1];
+    int known = name && strlen(name) == item.heap->length &&
+                document_version(s, ns, name, one, sizeof one);
+    free(name);
+    if (!known) {
+      return status(r, 0);
+    }
+    used += (size_t)snprintf(text + used, sizeof text - used, i ? " %s" : "%s", one);
+  }
+  ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "id")};
+  ZxValue values[] = {zx_boolean(1), zx_utf8(r, text)};
+  return zx_object(r, keys, values, 2);
+}
+
 static const char *const state_names[] = {"pending", "done", "failed", "conflict"};
 
 static ZxValue ticket_status(ZxRuntime *r, Storage *s, ZxValue id) {
@@ -751,7 +832,9 @@ static ZxValue handle_request(ZxRuntime *r, Storage *s, ZxValue request, int fra
   char *ns = zx_to_utf8(r, ns_value);
   ZxValue result = status(r, 0);
   if (strlen(ns) == ns_value.heap->length && filename(ns)) {
-    if (equal(op, "discard")) {
+    if (equal(op, "version")) {
+      result = documents_version(r, s, ns, member(r, request, "names"));
+    } else if (equal(op, "discard")) {
       ZxValue prefix = member(r, request, "prefix");
       char *text = prefix.type == ZX_STRING ? zx_to_utf8(r, prefix) : NULL;
       if (prefix.type == ZX_VOID || (text && strlen(text) == prefix.heap->length)) {
