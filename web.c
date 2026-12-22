@@ -118,6 +118,7 @@ extern int zx_storage_adapter_write(int, int, int, int, int, int, int);
 extern void zx_storage_adapter_refresh_begin(void);
 extern void zx_storage_adapter_refresh_key(const uint16_t *, size_t);
 extern int zx_storage_adapter_refresh_start(void);
+extern void zx_storage_adapter_wake(void);
 
 static void *allocate(size_t bytes) {
   void *memory = malloc(bytes ? bytes : 1);
@@ -651,6 +652,7 @@ EMSCRIPTEN_KEEPALIVE void zx_storage_web_refresh_row(size_t index, int text) {
 
 EMSCRIPTEN_KEEPALIVE void zx_storage_web_refresh_done(void) {
   store.refreshing = 0;
+  zx_storage_adapter_wake();
   refresh_peers();
 }
 
@@ -1666,9 +1668,26 @@ static int op_is(ZxValue op, const char *name) {
   return 1;
 }
 
+static ZxValue field_reply(ZxRuntime *r, const char *name, ZxValue value) {
+  ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, name)};
+  ZxValue values[] = {zx_boolean(1), value};
+  return zx_object(r, keys, values, 2);
+}
+
 static ZxValue call_values(ZxRuntime *r, void *state, ZxValue request) {
   (void)state;
   ZxValue op = value_member(r, request, "op");
+  int usable = !store.disposed && store.state != FAILED;
+  if (usable && op_is(op, "ready")) {
+    return field_reply(r, "ready", zx_boolean(store.state == READY));
+  }
+  /* The count covers every document; another tab's change wakes the window. */
+  if (usable && store.state == READY && op_is(op, "version")) {
+    return value_reply(r, (Reply){.ok = 1, .has_id = 1, .id = store.version});
+  }
+  if (usable && store.state == READY && op_is(op, "changes")) {
+    return field_reply(r, "count", zx_number(store.version));
+  }
   Text namespace, name;
   if (store.disposed ||
       !value_name(value_member(r, request, "namespace"), &namespace) ||

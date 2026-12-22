@@ -77,6 +77,24 @@ changed, in this process or another one. It reads no document, so code that
 follows outside changes compares it first and reads only when it differs. Take
 it before the reads. Undefined means unknown: read the documents.
 
+`changes()` returns a count that grows after any document of the namespace
+changed, in this process or another one. The first call starts watching. From
+then on a change also wakes the window, so a frame handler can return
+`{nextFrame}` and sleep until its own work is due:
+
+```ts
+const count = storage.changes();
+if (count === undefined || count !== seen) {
+  seen = count;
+  reread();
+}
+```
+
+Linux and Android watch the folder and the browser follows its other tabs.
+Undefined means that this host can't wake a window, such as Windows, a terminal
+program or a runtime from before `changes`: compare `version` on a timer there.
+Your own accepted write counts once it is in the file.
+
 `ready()` reports a usable store. `failed()` reports a provider that is
 permanently unavailable (no host provider, IndexedDB unavailable or disposed);
 callers distinguish that from the still-opening state. These operations do

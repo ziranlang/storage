@@ -13,6 +13,16 @@ static zx_value encode(zx_value header, int framed, zx_value body) {
   return zxv_is_string(body) ? zxv_concat(frame, body) : frame;
 }
 
+/* Questions without a document go to the provider as values. The reply is
+   undefined when it has no answer, or when its host predates the question. */
+static zx_value ask(zx_value scope, zx_value request) {
+  if (zxv_equal(get(scope, "digest"), zxv_undefined())) {
+    return zxv_undefined();
+  }
+  zx_value reply = zxv_call1(zxv_value_service("storage"), request);
+  return is_true(get(reply, "ok")) ? reply : zxv_undefined();
+}
+
 static zx_value invoke(zx_value transport, zx_value message, int framed) {
   zx_value reply = zxv_call1(transport, message);
   if (!zxv_is_string(reply)) {
@@ -225,6 +235,12 @@ static zx_value client_method(zx_value capture, zx_value args) {
     }
     set(request, "expected", expected);
   }
+  if (method == READY || method == CHECK_FAILED) {
+    zx_value known = ask(scope, request);
+    if (!zxv_equal(known, zxv_undefined())) {
+      return zxv_boolean(method == READY && is_true(get(known, "ready")));
+    }
+  }
   zx_value message = encode(request, framed, text);
   if (method == READ || method >= READY) {
     zx_value reply = invoke(transport, message, framed);
@@ -256,10 +272,22 @@ static zx_value documents_version(zx_value scope, zx_value args) {
   set(request, "op", zxv_string("version"));
   set(request, "namespace", get(scope, "namespace"));
   set(request, "names", zxv_get(args, zxv_number(0)));
-  zx_value reply =
-      invoke(get(scope, "transport"), encode(request, framed, zxv_undefined()), framed);
+  zx_value reply = ask(scope, request);
+  if (zxv_equal(reply, zxv_undefined())) {
+    reply = invoke(get(scope, "transport"), encode(request, framed, zxv_undefined()),
+                   framed);
+  }
   zx_value id = get(reply, "id");
   return is_true(get(reply, "ok")) && zxv_is_string(id) ? id : zxv_undefined();
+}
+
+/* A count that grows after a document of the namespace changed. */
+static zx_value documents_changes(zx_value scope, zx_value args) {
+  (void)args;
+  zx_value request = zxv_object();
+  set(request, "op", zxv_string("changes"));
+  set(request, "namespace", get(scope, "namespace"));
+  return get(ask(scope, request), "count");
 }
 
 static zx_value read_bytes(zx_value scope, zx_value args) {
@@ -307,6 +335,7 @@ zx_value zx_storage_local(zx_value name, zx_value transport, zx_value digest) {
   zx_value scope = storage_scope(name, transport, digest);
   zx_value client = make_client(client_method, scope);
   set(client, "version", zxv_bind(documents_version, scope));
+  set(client, "changes", zxv_bind(documents_changes, scope));
   set(client, "readBytes", zxv_bind(read_bytes, scope));
   set(client, "writeBytes", zxv_bind(write_bytes, scope));
   return client;

@@ -21,6 +21,7 @@
 #include <unistd.h>
 #ifdef __linux__
 #include <sys/eventfd.h>
+#include <sys/inotify.h>
 #endif
 
 static int filename(const char *name) {
@@ -406,7 +407,14 @@ enum { JOB_WRITE, JOB_REMOVE, JOB_CAS_WRITE, JOB_CAS_REMOVE };
 
 enum { JOB_PENDING, JOB_DONE, JOB_FAILED, JOB_CONFLICT };
 
-enum { SETTLED_KEEP = 4096, STORAGE_LIMIT = 16 };
+enum { SETTLED_KEEP = 4096, STORAGE_LIMIT = 16, WATCH_LIMIT = 16 };
+
+/* A namespace whose changes the application follows. */
+typedef struct {
+  char *ns;
+  int descriptor;
+  double count;
+} Watch;
 
 typedef struct Job {
   struct Job *next;
@@ -426,6 +434,9 @@ typedef struct {
   uint64_t settled_id[SETTLED_KEEP];
   unsigned char settled_state[SETTLED_KEEP];
   size_t settled_at;
+  int watch_fd;
+  size_t watch_count;
+  Watch watches[WATCH_LIMIT];
 } Storage;
 
 static Storage *live_storage[STORAGE_LIMIT];
@@ -755,6 +766,85 @@ static ZxValue documents_version(ZxRuntime *r, Storage *s, const char *ns,
   return zx_object(r, keys, values, 2);
 }
 
+#ifdef __linux__
+/* Counts what changed since the last call. The window was already woken. */
+static void read_changes(Storage *s) {
+  char buffer[4096] __attribute__((aligned(__alignof__(struct inotify_event))));
+  ssize_t bytes;
+  while ((bytes = read(s->watch_fd, buffer, sizeof buffer)) > 0) {
+    for (ssize_t at = 0; at < bytes;) {
+      const struct inotify_event *event = (const struct inotify_event *)(buffer + at);
+      for (size_t i = 0; i < s->watch_count; i++) {
+        Watch *watch = &s->watches[i];
+        if (watch->descriptor == event->wd || (event->mask & IN_Q_OVERFLOW)) {
+          watch->count++;
+          if (event->mask & (IN_IGNORED | IN_MOVE_SELF)) {
+            watch->descriptor = -1;
+          }
+        }
+      }
+      at += (ssize_t)(sizeof *event + event->len);
+    }
+  }
+}
+
+static int watch_folder(Storage *s, const char *ns) {
+  char *file = path(ns, "watch");
+  /* A missing folder is created, because only an existing one can be watched. */
+  int directory = file ? locked_directory(file, 1) : -1;
+  int descriptor = -1;
+  if (directory >= 0) {
+    close(directory);
+    *strrchr(file, '/') = 0;
+    descriptor = inotify_add_watch(s->watch_fd, file,
+                                   IN_MOVED_TO | IN_DELETE | IN_MOVE_SELF | IN_ONLYDIR);
+  }
+  free(file);
+  return descriptor;
+}
+
+static ZxValue documents_changes(ZxRuntime *r, Storage *s, const char *ns) {
+  if (s->watch_fd < 0) {
+    int fd = r->wake ? inotify_init1(IN_NONBLOCK | IN_CLOEXEC) : -1;
+    if (fd < 0 || r->wake(r, fd, 1)) {
+      if (fd >= 0) {
+        close(fd);
+      }
+      return status(r, 0);
+    }
+    s->watch_fd = fd;
+  }
+  read_changes(s);
+  size_t i = 0;
+  while (i < s->watch_count && strcmp(s->watches[i].ns, ns)) {
+    i++;
+  }
+  if (i == WATCH_LIMIT) {
+    return status(r, 0);
+  }
+  Watch *watch = &s->watches[i];
+  if (i == s->watch_count) {
+    *watch = (Watch){copy_text(ns), -1, 0};
+    s->watch_count++;
+  }
+  if (watch->descriptor < 0) {
+    watch->descriptor = watch_folder(s, ns);
+    if (watch->descriptor < 0) {
+      return status(r, 0);
+    }
+  }
+  ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "count")};
+  ZxValue values[] = {zx_boolean(1), zx_number(watch->count)};
+  return zx_object(r, keys, values, 2);
+}
+#else
+static ZxValue documents_changes(ZxRuntime *r, Storage *s, const char *ns) {
+  (void)s;
+  (void)ns;
+  return status(r, 0);
+}
+#endif
+
 static const char *const state_names[] = {"pending", "done", "failed", "conflict"};
 
 static ZxValue ticket_status(ZxRuntime *r, Storage *s, ZxValue id) {
@@ -834,6 +924,8 @@ static ZxValue handle_request(ZxRuntime *r, Storage *s, ZxValue request, int fra
   if (strlen(ns) == ns_value.heap->length && filename(ns)) {
     if (equal(op, "version")) {
       result = documents_version(r, s, ns, member(r, request, "names"));
+    } else if (equal(op, "changes")) {
+      result = documents_changes(r, s, ns);
     } else if (equal(op, "discard")) {
       ZxValue prefix = member(r, request, "prefix");
       char *text = prefix.type == ZX_STRING ? zx_to_utf8(r, prefix) : NULL;
@@ -923,6 +1015,9 @@ static ZxValue call_values(ZxRuntime *r, void *state, ZxValue request) {
   Storage *s = state;
   release_wake(r, s);
   ZxValue op = member(r, request, "op");
+  if (equal(op, "ready") || equal(op, "version") || equal(op, "changes")) {
+    return handle_request(r, s, request, 0, zx_void());
+  }
   int reading = equal(op, "readBytes");
   ZxValue ns_value = member(r, request, "namespace"),
           name_value = member(r, request, "name");
@@ -990,6 +1085,12 @@ static void dispose(void *state) {
   if (s->wake_fd >= 0) {
     close(s->wake_fd);
   }
+  if (s->watch_fd >= 0) {
+    close(s->watch_fd);
+  }
+  for (size_t i = 0; i < s->watch_count; i++) {
+    free(s->watches[i].ns);
+  }
   pthread_cond_destroy(&s->changed);
   pthread_mutex_destroy(&s->lock);
   free(s);
@@ -1006,7 +1107,7 @@ void zx_storage_prepare(ZxRuntime *r, void *platform) {
       pthread_cond_init(&s->changed, NULL)) {
     zx_error("cannot start the storage service");
   }
-  s->wake_fd = -1;
+  s->wake_fd = s->watch_fd = -1;
 #ifdef __linux__
   s->wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
 #endif

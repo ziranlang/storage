@@ -40,6 +40,11 @@ export interface DocumentStorage extends ReadableDocuments {
   // another process. It reads no document, so a poll can skip its reads while
   // it stays equal. Undefined means unknown: read the documents.
   version?: (names: string[]) => string | undefined;
+  // A count that grows after any document of the namespace changed, here or in
+  // another process. The first call starts watching. From then on a change also
+  // wakes the window, so a frame handler can sleep with nextFrame. Undefined
+  // means this host can't wake the window: compare version() on a timer.
+  changes?: () => number | undefined;
 }
 
 export interface RemovableDocuments extends DocumentStorage {}

@@ -103,6 +103,11 @@ addToLibrary({
     zxStorage.changes = undefined;
   },
 
+  /* The page shows a window only in apps with one. */
+  zx_storage_adapter_wake: function () {
+    Module.zxUiWake?.();
+  },
+
   zx_storage_adapter_post_begin__deps: ["$zxStorage"],
   zx_storage_adapter_post_begin: function () {
     zxStorage.posted = [];
