@@ -18,10 +18,10 @@
     }
   },
   "dependencies": {
-    "ziran/bytes": "5e971fce9a3b09f04e1c90d8fa1c8377bb400733",
+    "ziran/bytes": "d57b3c45329c94acbeba99572f5a1c102ef33860",
     "ziran/text": "36598bf949aca3b064d7bd66d022afbe58ac1916",
-    "ziran/host": "a01997c0a4aeafc77d519064739d09b4508323ee",
-    "ziran/json": "67fa0ad5ba0b4efd4a695d8acb40098f95da125a"
+    "ziran/host": "b8a731c61a8920a92040b5b777bdbe6e670c38ce",
+    "ziran/json": "f4d4a04f48f54aae5c0377fcd50c452479e4fd77"
   },
   "hosts": {
     "native": "native.json",
