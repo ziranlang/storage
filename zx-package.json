@@ -20,8 +20,8 @@
   "dependencies": {
     "ziran/bytes": "4ef57b299299a20fb4e144231c8fa16a2a9242af",
     "ziran/text": "a892758422024a31675632ff6cda9876719bf38a",
-    "ziran/host": "73fe01d000ec68a36561456f87c9a8e29e75181c",
-    "ziran/json": "a890e3923a34340d417427054dc966eb69257f3c"
+    "ziran/host": "7fe24022f7665d68cfa998753c47d2e9b774a53a",
+    "ziran/json": "677d0f77458faa6d0ba06f2d5987693d22ed2285"
   },
   "hosts": {
     "native": "native.json",
