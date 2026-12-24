@@ -5,7 +5,7 @@
       "posix.c"
     ],
     "packages": [
-      "libcrypto >= 3.0.0"
+      "libcrypto >= 3.0.0", "sqlite3"
     ]
   },
   "android": {

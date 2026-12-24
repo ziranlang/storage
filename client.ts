@@ -11,19 +11,39 @@ export interface DocumentWrite {
   done: () => boolean;
   failed: () => boolean;
   conflict: () => boolean;
+  digest?: () => string | undefined;
 }
 
 // One durable snapshot expectation: either the document is expected missing
 // or it is expected to hold exactly this durable text.
 export interface DocumentVersion {
+  journal?: boolean;
   missing?: boolean;
   text?: string;
+}
+
+export type CheckpointCommit = (
+  text: string,
+  digestByteOffset: number
+) => DocumentWrite | undefined;
+
+export interface DocumentRead {
+  ok: boolean;
+  missing: boolean;
+  text: string;
+  checkpoint?: (spec: {
+    start: number;
+    end: number;
+    suffix: string;
+    prefix: string;
+    ending: string;
+  }) => CheckpointCommit | undefined;
 }
 
 export interface ReadableDocuments {
   ready: () => boolean;
   failed: () => boolean;
-  read: (name: string) => { ok: boolean; missing: boolean; text: string };
+  read: (name: string) => DocumentRead;
 }
 
 export interface DocumentStorage extends ReadableDocuments {

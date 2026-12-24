@@ -4,6 +4,8 @@ import type { ByteDocuments } from "./client";
 
 export type {
   DocumentWrite,
+  DocumentRead,
+  CheckpointCommit,
   DocumentVersion,
   DocumentStorage,
   RemovableDocuments,

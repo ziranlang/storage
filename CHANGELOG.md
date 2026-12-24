@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Prepare large snapshots on a worker and recover committed edits after a restart on Linux and Android.
+
 - Add `version(names)`, which tells whether documents changed without reading them.
 - Add `changes()`, which counts changes and wakes the window for another process's change.
 - Answer `ready`, `failed` and `version` without JSON.

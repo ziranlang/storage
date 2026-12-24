@@ -99,6 +99,7 @@ static WriteStatus poll_ticket(zx_value state) {
   if (is_true(get(reply, "ok"))) {
     zx_value word = get(reply, "state");
     if (zxv_equal(word, zxv_string("done"))) {
+      set(state, "digest", get(reply, "digest"));
       status = DONE;
     } else if (zxv_equal(word, zxv_string("failed"))) {
       status = FAILED;
@@ -147,6 +148,11 @@ static zx_value write_status(zx_value capture, zx_value args) {
   return zxv_boolean(poll_write(get(capture, "state")) == wanted);
 }
 
+static zx_value saved_digest(zx_value state, zx_value args) {
+  (void)args;
+  return get(state, "digest");
+}
+
 static zx_value write_handle(zx_value state) {
   static const char *const names[] = {"done", "failed", "conflict"};
   zx_value handle = zxv_object();
@@ -156,6 +162,7 @@ static zx_value write_handle(zx_value state) {
     set(capture, "wanted", zxv_number(status));
     set(handle, names[status - DONE], zxv_bind(write_status, capture));
   }
+  set(handle, "digest", zxv_bind(saved_digest, state));
   return handle;
 }
 
@@ -190,6 +197,9 @@ static zx_value version(zx_value expected, zx_value scope, int use_digest) {
   } else if (zxv_equal(missing, zxv_undefined()) && zxv_is_string(text)) {
     if (!use_digest) {
       set(result, "text", text);
+      if (is_true(get(expected, "journal"))) {
+        set(result, "journal", zxv_boolean(1));
+      }
     } else {
       zx_value hash = remembered_digest(scope, text);
       if (zxv_equal(hash, zxv_undefined())) {
@@ -252,6 +262,66 @@ static int direct_documents(zx_value scope) {
   return is_true(direct);
 }
 
+/* A read-bound checkpoint can only replace its source. The host fills the
+ * 64-byte digest field in the new document before committing the edit. */
+static zx_value commit_range(zx_value capture, zx_value args) {
+  zx_value scope = get(capture, "scope"), request = zxv_object(),
+           expected = zxv_object();
+  set(request, "namespace", get(scope, "namespace"));
+  set(request, "name", get(capture, "name"));
+  set(request, "op", zxv_string("casWrite"));
+  set(request, "text", zxv_get(args, zxv_number(0)));
+  set(expected, "text", zxv_string(""));
+  set(expected, "checkpoint", get(capture, "token"));
+  set(expected, "offset", zxv_get(args, zxv_number(1)));
+  set(request, "expected", expected);
+  return value_write(scope, ask(scope, request), 1);
+}
+
+static int text_boundary(zx_value source, double at) {
+  if (at != (unsigned)at) {
+    return 0;
+  }
+  if (at == 0 || at == zxv_length(source)) {
+    return 1;
+  }
+  double unit = zxv_char_code(source, at);
+  return unit < 0xdc00 || unit > 0xdfff;
+}
+
+static zx_value prepare_range(zx_value capture, zx_value args) {
+  zx_value scope = get(capture, "scope"), request = zxv_object(),
+           spec = zxv_get(args, zxv_number(0));
+  zx_value source = get(capture, "source"), start = get(spec, "start"),
+           end = get(spec, "end");
+  if (!zxv_equal(zxv_typeof(start), zxv_string("number")) ||
+      !zxv_equal(zxv_typeof(end), zxv_string("number")) ||
+      !(zxv_as_number(start) >= 0 && zxv_as_number(start) <= zxv_as_number(end) &&
+        zxv_as_number(end) <= zxv_length(source)) ||
+      !text_boundary(source, zxv_as_number(start)) ||
+      !text_boundary(source, zxv_as_number(end))) {
+    return zxv_undefined();
+  }
+  set(request, "namespace", get(scope, "namespace"));
+  set(request, "name", get(capture, "name"));
+  set(request, "op", zxv_string("prepareRange"));
+  set(request, "revision", get(capture, "revision"));
+  set(request, "lead", zxv_method2(source, "slice", zxv_number(0), start));
+  set(request, "tail", zxv_method1(source, "slice", end));
+  set(request, "suffix", get(spec, "suffix"));
+  set(request, "prefix", get(spec, "prefix"));
+  set(request, "ending", get(spec, "ending"));
+  zx_value reply = ask(scope, request), id = get(reply, "id");
+  if (!zxv_is_string(id)) {
+    return zxv_undefined();
+  }
+  zx_value commit = zxv_object();
+  set(commit, "scope", scope);
+  set(commit, "name", get(capture, "name"));
+  set(commit, "token", zxv_method1(id, "slice", zxv_number(1)));
+  return zxv_bind(commit_range, commit);
+}
+
 static zx_value client_method(zx_value capture, zx_value args) {
   static const char *const operations[] = {"read",      "write", "remove", "casWrite",
                                            "casRemove", "ready", "ready",  "discard"};
@@ -301,7 +371,19 @@ static zx_value client_method(zx_value capture, zx_value args) {
       set(request, "body", text);
     }
     zx_value reply = zxv_call1(zxv_value_service("storage"), request);
-    return has_text ? value_write(scope, reply, compare) : read_result(reply);
+    if (has_text) {
+      return value_write(scope, reply, compare);
+    }
+    zx_value result = read_result(reply);
+    if (zxv_is_string(get(reply, "revision"))) {
+      zx_value snapshot = zxv_object();
+      set(snapshot, "scope", scope);
+      set(snapshot, "name", get(request, "name"));
+      set(snapshot, "revision", get(reply, "revision"));
+      set(snapshot, "source", get(result, "text"));
+      set(result, "checkpoint", zxv_bind(prepare_range, snapshot));
+    }
+    return result;
   }
   zx_value message = encode(request, framed, text);
   if (method == READ || method >= READY) {

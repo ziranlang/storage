@@ -18,6 +18,7 @@
     }
   },
   "dependencies": {
+    "ziran/sqlite": "578dc3179f969874c11e9d6172526623d1d9adbd",
     "ziran/bytes": "9b7c7953b69be9dec2ca61ce18f742d8ca7d3c02",
     "ziran/text": "c9e4dc846f76b61e54428ab8efa39a501cc40df9",
     "ziran/host": "e9fa689875d4434600d758bef6bbf9cda6f6a040",
@@ -28,6 +29,7 @@
     "service": "service.json",
     "include": [
       "posix.c",
+      "checkpoint.h",
       "wire.h",
       "protocol.h",
       "digest.h"

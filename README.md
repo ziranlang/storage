@@ -110,3 +110,26 @@ or copies guest data.
 `documentClient` implements the same document protocol over a caller-supplied
 string transport. An embedding host can bind that transport to one private
 directory without giving the guest a general filesystem binding.
+
+## Checkpoints on Linux and Android
+
+A stable native `read(name)` can provide `checkpoint`. Pass an inclusive
+`start` and exclusive `end` in UTF-16 units, ASCII `prefix` and `ending`,
+and a filename `suffix`. The storage worker streams that range into a private
+file in 64 KiB chunks and hashes the framed bytes with OpenSSL SHA-256.
+This keeps the original document readable while the worker prepares a snapshot.
+
+Call the returned function once with the new document and the UTF-8 byte
+offset of 64 ASCII zeros. The worker substitutes the digest, publishes the
+snapshot at `name + suffix` without replacing an existing file, and commits
+the new document only if the original file version still matches. The receipt
+exposes `digest()` after `done()`. A stale or evicted preparation reports a
+conflict. Each host retains up to eight outstanding preparations.
+
+Use `writeIf(name, text, {text: previous, journal: true})` for subsequent
+small edits. The native worker uses the existing `ziran/sqlite` transaction
+helper with FULL synchronization for the new head (up to 16 MiB). It projects
+the committed text back to the ordinary document. If interrupted, the next
+access replays the pending edit only against its original version. Other
+providers retain their usual conditional write protocol. The public document
+format is unchanged. Applications control when obsolete snapshots can be removed.
