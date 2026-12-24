@@ -13,9 +13,10 @@ hexadecimal text reads with no `bytes`.
 
 The document protocol, write tickets and account names compile from C99 into
 ZX. The `client` and `accounts` entries run on the ZX engine alone. For
-`documents` the host supplies persistence and the digest of the stored bytes
-used by conditional writes. Native stores compare UTF-8 bytes and IndexedDB
-compares UTF-16 code units, including unpaired surrogates.
+`documents` the host supplies persistence. Native `writeIf` queues the expected
+UTF-8 bytes until the worker compares them with the file under the namespace
+lock. Framed providers and conditional removal use digests. IndexedDB compares
+UTF-16 code units, including unpaired surrogates.
 
 Native and Android providers keep the existing document paths under
 `$XDG_DATA_HOME/ziran/<namespace>/`, or `$HOME/.local/share/ziran/<namespace>/`.

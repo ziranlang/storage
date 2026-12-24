@@ -1,6 +1,7 @@
 /* Atomic UTF-8 documents for native hosts. */
 #include "../bytes/ziran_bytes.h"
 #include "../host/services.h"
+#include "../text/ziran_text.h"
 #include "digest.h"
 #include "wire.h"
 #include <errno.h>
@@ -140,17 +141,12 @@ static ZxValue read_document(ZxRuntime *r, const char *ns, const char *name) {
 #endif
   }
   ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "missing"), zx_utf8(r, "text")};
-  ZxValue value = zx_utf8_bytes(r, ok && text ? text : "", ok && text ? used : 0);
-  // Invalid bytes must not silently change a persisted document on the next write.
-  if (ok && text) {
-    size_t length;
-    char *encoded = zx_to_utf8_bytes(r, value, &length);
-    if (length != used || memcmp(encoded, text, used)) {
-      ok = 0;
-      value = zx_utf8(r, "");
-    }
-    free(encoded);
+  /* Reject malformed input before decoding. Re-encoding the whole document
+     just to verify the decoder used a second, worst-case-sized buffer. */
+  if (ok && text && !zx_text_utf8_valid((const unsigned char *)text, used)) {
+    ok = 0;
   }
+  ZxValue value = zx_utf8_bytes(r, ok && text ? text : "", ok && text ? used : 0);
   ZxValue values[] = {zx_boolean(ok), zx_boolean(missing), value};
   ZxValue result = zx_object(r, keys, values, 3);
   free(file);
@@ -1016,13 +1012,22 @@ static ZxValue call_values(ZxRuntime *r, void *state, ZxValue request) {
   release_wake(r, s);
   ZxValue op = member(r, request, "op");
   if (equal(op, "ready")) {
-    ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "ready"), zx_utf8(r, "directDocuments")};
-    ZxValue values[] = {zx_boolean(1), zx_boolean(1), zx_boolean(1)};
-    return zx_object(r, keys, values, 3);
+    ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "ready"),
+                      zx_utf8(r, "directDocuments"), zx_utf8(r, "directCompare")};
+    ZxValue values[] = {zx_boolean(1), zx_boolean(1), zx_boolean(1), zx_boolean(1)};
+    return zx_object(r, keys, values, 4);
   }
   if (equal(op, "write") || equal(op, "casWrite")) {
-    /* Keep the same digest validation and durable queue as framed calls,
-       without joining and slicing another full UTF-16 document. */
+    /* Direct comparisons use the existing unframed byte comparison. Reject
+       ambiguous requests before dispatching either representation. */
+    if (equal(op, "casWrite") && member(r, request, "text").type == ZX_STRING) {
+      ZxValue expected = member(r, request, "expected");
+      if (member(r, request, "body").type != ZX_VOID ||
+          member(r, expected, "sha256").type != ZX_VOID) {
+        return status(r, 0);
+      }
+      return handle_request(r, s, request, 0, zx_void());
+    }
     ZxValue body = member(r, request, "body");
     return body.type == ZX_STRING ? handle_request(r, s, request, 1, body)
                                   : status(r, 0);

@@ -159,10 +159,8 @@ static zx_value write_handle(zx_value state) {
   return handle;
 }
 
-/* Digests frame the expected version, so every write hashes its document
-   twice: once as the new body and once as the durable text it expects. A
-   write's body is the next write's expected text, so one remembered digest
-   halves that cost. A digest of an exact text never changes. */
+/* Framed providers compare digests. Reuse the last exact expectation on a
+   retry, including a retry after a transport failure. */
 static zx_value remembered_digest(zx_value scope, zx_value text) {
   zx_value cache = get(scope, "digestCache");
   zx_value known = get(cache, "text");
@@ -183,14 +181,14 @@ static zx_value remembered_digest(zx_value scope, zx_value text) {
   return hash;
 }
 
-static zx_value version(zx_value expected, zx_value scope) {
+static zx_value version(zx_value expected, zx_value scope, int use_digest) {
   zx_value missing = get(expected, "missing");
   zx_value text = get(expected, "text");
   zx_value result = zxv_object();
   if (is_true(missing) && zxv_equal(text, zxv_undefined())) {
     set(result, "missing", missing);
   } else if (zxv_equal(missing, zxv_undefined()) && zxv_is_string(text)) {
-    if (zxv_equal(get(scope, "digest"), zxv_undefined())) {
+    if (!use_digest) {
       set(result, "text", text);
     } else {
       zx_value hash = remembered_digest(scope, text);
@@ -249,6 +247,7 @@ static int direct_documents(zx_value scope) {
     zx_value reply = ask(scope, request);
     direct = zxv_boolean(is_true(get(reply, "directDocuments")));
     set(scope, "directDocuments", direct);
+    set(scope, "directCompare", zxv_boolean(is_true(get(reply, "directCompare"))));
   }
   return is_true(direct);
 }
@@ -269,18 +268,23 @@ static zx_value client_method(zx_value capture, zx_value args) {
   }
   int has_text = method == WRITE || method == WRITE_IF;
   int compare = method == WRITE_IF || method == REMOVE_IF;
+  int direct = framed && (has_text || method == READ) && direct_documents(scope);
+  /* The native worker can compare exact bytes under the same lock as the
+     replacement. Older hosts and framed transports still expect a digest. */
+  int plain = direct && method == WRITE_IF && is_true(get(scope, "directCompare"));
   zx_value text = zxv_undefined();
   if (has_text) {
     text = zxv_get(args, zxv_number(1));
     if (framed && !zxv_is_string(text)) {
       return zxv_undefined();
     }
-    if (!framed) {
+    if (!framed || plain) {
       set(request, "text", text);
     }
   }
   if (compare) {
-    zx_value expected = version(zxv_get(args, zxv_number(has_text ? 2 : 1)), scope);
+    zx_value expected =
+        version(zxv_get(args, zxv_number(has_text ? 2 : 1)), scope, framed && !plain);
     if (zxv_equal(expected, zxv_undefined())) {
       return zxv_undefined();
     }
@@ -292,8 +296,8 @@ static zx_value client_method(zx_value capture, zx_value args) {
       return zxv_boolean(method == READY && is_true(get(known, "ready")));
     }
   }
-  if (framed && (has_text || method == READ) && direct_documents(scope)) {
-    if (has_text) {
+  if (direct) {
+    if (has_text && !plain) {
       set(request, "body", text);
     }
     zx_value reply = zxv_call1(zxv_value_service("storage"), request);
