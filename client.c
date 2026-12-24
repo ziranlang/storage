@@ -226,6 +226,33 @@ static zx_value send_change(zx_value transport, zx_value message, int compare,
   return write_handle(state);
 }
 
+static zx_value value_write(zx_value scope, zx_value reply, int compare) {
+  if (!is_true(get(reply, "ok"))) {
+    return zxv_undefined();
+  }
+  zx_value state = zxv_object();
+  set(state, "transport", get(scope, "transport"));
+  set(state, "status", zxv_number(PENDING));
+  set(state, "framed", zxv_boolean(!zxv_equal(get(scope, "digest"), zxv_undefined())));
+  set(state, "retry", zxv_boolean(0));
+  accept(state, reply, compare);
+  return write_handle(state);
+}
+
+/* Query the transport before any mutation. Never resend a rejected write on
+   another transport. Web stores keep their framed open/retry protocol. */
+static int direct_documents(zx_value scope) {
+  zx_value direct = get(scope, "directDocuments");
+  if (zxv_equal(direct, zxv_undefined())) {
+    zx_value request = zxv_object();
+    set(request, "op", zxv_string("ready"));
+    zx_value reply = ask(scope, request);
+    direct = zxv_boolean(is_true(get(reply, "directDocuments")));
+    set(scope, "directDocuments", direct);
+  }
+  return is_true(direct);
+}
+
 static zx_value client_method(zx_value capture, zx_value args) {
   static const char *const operations[] = {"read",      "write", "remove", "casWrite",
                                            "casRemove", "ready", "ready",  "discard"};
@@ -264,6 +291,13 @@ static zx_value client_method(zx_value capture, zx_value args) {
     if (!zxv_equal(known, zxv_undefined())) {
       return zxv_boolean(method == READY && is_true(get(known, "ready")));
     }
+  }
+  if (framed && (has_text || method == READ) && direct_documents(scope)) {
+    if (has_text) {
+      set(request, "body", text);
+    }
+    zx_value reply = zxv_call1(zxv_value_service("storage"), request);
+    return has_text ? value_write(scope, reply, compare) : read_result(reply);
   }
   zx_value message = encode(request, framed, text);
   if (method == READ || method >= READY) {
@@ -343,16 +377,7 @@ static zx_value write_bytes(zx_value scope, zx_value args) {
   set(request, "name", zxv_get(args, zxv_number(0)));
   set(request, "bytes", bytes);
   zx_value reply = zxv_call1(zxv_value_service("storage"), request);
-  if (!is_true(get(reply, "ok"))) {
-    return zxv_undefined();
-  }
-  zx_value state = zxv_object();
-  set(state, "transport", get(scope, "transport"));
-  set(state, "status", zxv_number(PENDING));
-  set(state, "framed", zxv_boolean(!zxv_equal(get(scope, "digest"), zxv_undefined())));
-  set(state, "retry", zxv_boolean(0));
-  accept(state, reply, 0);
-  return write_handle(state);
+  return value_write(scope, reply, 0);
 }
 
 zx_value zx_storage_local(zx_value name, zx_value transport, zx_value digest) {

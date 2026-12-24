@@ -5,6 +5,7 @@
 - Add `version(names)`, which tells whether documents changed without reading them.
 - Add `changes()`, which counts changes and wakes the window for another process's change.
 - Answer `ready`, `failed` and `version` without JSON.
+- Pass document text directly on native hosts so large reads and saves need fewer copies.
 
 - Read and write service JSON with the raw `ziran/json` host codec instead of
   the runner's JavaScript `JSON`. Malformed requests fail as before; a reply

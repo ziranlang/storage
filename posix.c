@@ -1015,7 +1015,19 @@ static ZxValue call_values(ZxRuntime *r, void *state, ZxValue request) {
   Storage *s = state;
   release_wake(r, s);
   ZxValue op = member(r, request, "op");
-  if (equal(op, "ready") || equal(op, "version") || equal(op, "changes")) {
+  if (equal(op, "ready")) {
+    ZxValue keys[] = {zx_utf8(r, "ok"), zx_utf8(r, "ready"), zx_utf8(r, "directDocuments")};
+    ZxValue values[] = {zx_boolean(1), zx_boolean(1), zx_boolean(1)};
+    return zx_object(r, keys, values, 3);
+  }
+  if (equal(op, "write") || equal(op, "casWrite")) {
+    /* Keep the same digest validation and durable queue as framed calls,
+       without joining and slicing another full UTF-16 document. */
+    ZxValue body = member(r, request, "body");
+    return body.type == ZX_STRING ? handle_request(r, s, request, 1, body)
+                                  : status(r, 0);
+  }
+  if (equal(op, "read") || equal(op, "version") || equal(op, "changes")) {
     return handle_request(r, s, request, 0, zx_void());
   }
   int reading = equal(op, "readBytes");
