@@ -159,18 +159,42 @@ static zx_value write_handle(zx_value state) {
   return handle;
 }
 
-static zx_value version(zx_value expected, zx_value digest) {
+/* Digests frame the expected version, so every write hashes its document
+   twice: once as the new body and once as the durable text it expects. A
+   write's body is the next write's expected text, so one remembered digest
+   halves that cost. A digest of an exact text never changes. */
+static zx_value remembered_digest(zx_value scope, zx_value text) {
+  zx_value cache = get(scope, "digestCache");
+  zx_value known = get(cache, "text");
+  if (!zxv_equal(known, zxv_undefined()) && zxv_equal(known, text)) {
+    zx_value hash = get(cache, "hash");
+    if (zxv_is_string(hash) && zxv_length(hash) == STORAGE_DIGEST_LENGTH) {
+      return hash;
+    }
+  }
+  zx_value hash = zxv_call1(get(scope, "digest"), text);
+  if (!zxv_is_string(hash) || zxv_length(hash) != STORAGE_DIGEST_LENGTH) {
+    return zxv_undefined();
+  }
+  cache = zxv_object();
+  set(cache, "text", text);
+  set(cache, "hash", hash);
+  set(scope, "digestCache", cache);
+  return hash;
+}
+
+static zx_value version(zx_value expected, zx_value scope) {
   zx_value missing = get(expected, "missing");
   zx_value text = get(expected, "text");
   zx_value result = zxv_object();
   if (is_true(missing) && zxv_equal(text, zxv_undefined())) {
     set(result, "missing", missing);
   } else if (zxv_equal(missing, zxv_undefined()) && zxv_is_string(text)) {
-    if (zxv_equal(digest, zxv_undefined())) {
+    if (zxv_equal(get(scope, "digest"), zxv_undefined())) {
       set(result, "text", text);
     } else {
-      zx_value hash = zxv_call1(digest, text);
-      if (!zxv_is_string(hash) || zxv_length(hash) != STORAGE_DIGEST_LENGTH) {
+      zx_value hash = remembered_digest(scope, text);
+      if (zxv_equal(hash, zxv_undefined())) {
         return zxv_undefined();
       }
       set(result, "sha256", hash);
@@ -229,7 +253,7 @@ static zx_value client_method(zx_value capture, zx_value args) {
     }
   }
   if (compare) {
-    zx_value expected = version(zxv_get(args, zxv_number(has_text ? 2 : 1)), digest);
+    zx_value expected = version(zxv_get(args, zxv_number(has_text ? 2 : 1)), scope);
     if (zxv_equal(expected, zxv_undefined())) {
       return zxv_undefined();
     }
