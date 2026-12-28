@@ -19,10 +19,10 @@
   },
   "dependencies": {
     "ziran/sqlite": "5e1c34388720c44aa8f3bdb279697264ea7c580e",
-    "ziran/bytes": "96c0d1425cf4d5df2c8001662323d70565eaf73b",
-    "ziran/text": "57cf65af3b1c19c497de2c59b714f1efdf1afec9",
-    "ziran/host": "271dc9a5151f8d332b7832a14d8e9d038c1eec0a",
-    "ziran/json": "06bf3edfeb42a55344500cbb340cd335a1629542"
+    "ziran/bytes": "c4f58ca2c8ae17dc8f2f0b802d8868a25685c79c",
+    "ziran/text": "22cd27196261afe2d3bc5515da2979d1e23b197e",
+    "ziran/host": "60f478b5791e978aec55e9ca0c1017cf6b1b5a5c",
+    "ziran/json": "e08032c50a003dc8671d9569d7e96a2fa93c32f9"
   },
   "hosts": {
     "native": "native.json",
