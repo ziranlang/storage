@@ -1,0 +1,11 @@
+# ziran-compiled-functions-v1
+# Written by tools/compiled-functions.py
+client.c	ask
+client.c	client_method
+client.c	direct_documents
+client.c	documents_version
+client.c	get
+client.c	poll_ticket
+client.c	poll_write
+client.c	read_result
+client.c	set
