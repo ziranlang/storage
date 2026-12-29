@@ -18,7 +18,7 @@
     }
   },
   "dependencies": {
-    "ziran/sqlite": "0b61b8a6b19dd19ed26a1250c89bd6766afafd56",
+    "ziran/sqlite": "a20da91006b0d3e86f9602d314f19e96c0d66004",
     "ziran/bytes": "e595aefbad501c9e89b75a71a11a1c70a6c44ef6",
     "ziran/text": "e5c77a173a5a6c02bd9ef217f4b972cad3242f13",
     "ziran/host": "503d8c0dae1ee8cb69874f8bcd951997ff1f28f5",
