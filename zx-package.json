@@ -21,8 +21,8 @@
     "ziran/sqlite": "87a12d8f26aba3ef3d62efe2310bf18199507514",
     "ziran/bytes": "c4f58ca2c8ae17dc8f2f0b802d8868a25685c79c",
     "ziran/text": "22cd27196261afe2d3bc5515da2979d1e23b197e",
-    "ziran/host": "9beea8c8412d72edbc06817eea5d13f728537152",
-    "ziran/json": "edbe5b627e394367da2a94c7f28cf7ac5b5d1bd9"
+    "ziran/host": "62e0e227f968074ca9c5775fec89baaed2ca7cae",
+    "ziran/json": "a34ca9110884e32bae8a89741066c9b5d1d0d68f"
   },
   "hosts": {
     "native": "native.json",
